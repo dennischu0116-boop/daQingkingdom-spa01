@@ -496,7 +496,10 @@ const api = {
   }
 };
 
-function createRunner(success, failure) {
+type BridgeSuccessHandler = (result: unknown) => void;
+type BridgeFailureHandler = (error: Error) => void;
+
+function createRunner(success?: BridgeSuccessHandler, failure?: BridgeFailureHandler) {
   return new Proxy({}, {
     get(_target, property) {
       if (property === 'withSuccessHandler') return handler => createRunner(handler, failure);
@@ -521,7 +524,5 @@ function createRunner(success, failure) {
 
 export function installFirebaseBridge() {
   globalThis.qingFirebase = { configured, loginWithGoogle };
-  globalThis.google = globalThis.google || {};
-  globalThis.google.script = globalThis.google.script || {};
-  globalThis.google.script.run = createRunner();
+  globalThis.google = { script: { run: createRunner() } };
 }

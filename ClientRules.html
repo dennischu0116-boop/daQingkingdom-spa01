@@ -865,7 +865,7 @@
                   next.pendingPalaceEvent={...event,step:'decisionResult',resultText:text};
               } else {
                   next=investigatePalaceCase(next,event.id,action==='investigateFull'?'full':'simple');
-                  // investigation helper may set a sentencing stage; otherwise the event finishes.
+                  // 調查輔助流程可能進入裁決階段，否則在此結束事件。
               }
           } else if (event.step==='sentence') {
               const item=(next.palaceCases||[]).find(c=>String(c.id)===String(event.id));

@@ -5,5 +5,5 @@ dist/
 .env.local
 .env.*.local
 firebase-debug.log
-src/generated/Game.jsx
+src/generated/Game.tsx
 src/generated/game.css

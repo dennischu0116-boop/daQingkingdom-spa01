@@ -2,7 +2,7 @@
 
 | 原始服務 | SPA01 作業版 | 說明 |
 |---|---|---|
-| GAS `doGet()` 與 HTML include | Vite SPA | 建置時把既有 React 片段編譯成單一 SPA |
+| GAS `doGet()` 與 HTML include | Vite + TypeScript SPA | 建置時把既有 React 片段編譯成單一 TSX SPA |
 | Apps Script OAuth2 | Firebase Authentication | Google 登入由 Firebase SDK 處理 |
 | Drive JSON 雲端存檔 | `users/{uid}/saves/{slot}` | 五槽、revision 與 slot identity 衝突保護皆保留 |
 | Google Sheets 排行榜 | `leaderboards/{recordId}` | 公開讀取，寫入者只能更新自己的遊戲編號 |

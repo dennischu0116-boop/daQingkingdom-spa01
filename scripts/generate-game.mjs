@@ -21,12 +21,13 @@ const fragments = [
   'AppWarAndMain'
 ];
 
-const prelude = `/* 此檔由 scripts/generate-game.mjs 產生，請編輯根目錄的遊戲片段。 */
+const prelude = `// @ts-nocheck
+/* 此檔由 scripts/generate-game.mjs 產生，請編輯根目錄的遊戲片段。 */
 import React from 'react';
 import * as ReactDOM from 'react-dom/client';
 import '../base.css';
 import './game.css';
-import { installFirebaseBridge } from '../firebase/bridge.js';
+import { installFirebaseBridge } from '../firebase/bridge';
 
 globalThis.QING_IMAGE_BETA_ASSET_BASE = '/assets/characters/';
 globalThis.QING_AUDIO_ASSET_BASE = '/assets/audio/';
@@ -41,6 +42,6 @@ const source = fragments.map(name => {
 }).join('');
 
 fs.mkdirSync(outputDir, { recursive: true });
-fs.writeFileSync(path.join(outputDir, 'Game.jsx'), prelude + source);
+fs.writeFileSync(path.join(outputDir, 'Game.tsx'), prelude + source);
 fs.copyFileSync(path.join(root, 'Styles.html'), path.join(outputDir, 'game.css'));
 console.log(`Generated ${fragments.length} React fragments.`);

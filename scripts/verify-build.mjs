@@ -20,8 +20,11 @@ const html = fs.readFileSync(path.join(root, 'dist/index.html'), 'utf8');
 if (!html.includes('type="module"')) throw new Error('Vite module entry was not generated');
 if (html.includes('<?!=')) throw new Error('Apps Script template syntax leaked into the SPA build');
 
-const generated = fs.readFileSync(path.join(root, 'src/generated/Game.jsx'), 'utf8');
+const generatedPath = path.join(root, 'src/generated/Game.tsx');
+if (!fs.existsSync(generatedPath)) throw new Error('TypeScript React entry was not generated');
+const generated = fs.readFileSync(generatedPath, 'utf8');
+if (!generated.startsWith('// @ts-nocheck')) throw new Error('Generated legacy-compatible TSX prelude is missing');
 if (generated.includes('cdn.tailwindcss.com') || generated.includes('unpkg.com/react')) {
   throw new Error('Runtime CDN dependency leaked into generated React source');
 }
-console.log('Verified production SPA, Firebase files, and static assets.');
+console.log('Verified TypeScript SPA, Firebase files, and static assets.');

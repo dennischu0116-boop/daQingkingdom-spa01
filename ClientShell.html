@@ -348,7 +348,7 @@
       // 官職空缺清單：只統計需要正式任命的中央三職與各省總督、巡撫。
       // 兵部戰時主將、副將、軍師屬臨時出征配置，不納入常設官職空缺總數。
 
-      // Keep the input mounted during parent updates and let the browser own the IME buffer.
+      // 父層更新時保持輸入元件掛載，讓瀏覽器自行維護輸入法組字緩衝。
       const GameDialogModal = ({dialog,onResolve}) => {
           const input=useRef(null);
           const composing=useRef(false);
@@ -363,7 +363,7 @@
               const native=event.nativeEvent;
               if(composing.current||native?.isComposing||event.keyCode===229||native?.keyCode===229)return;
               event.preventDefault();
-              // Some keyboards dispatch the candidate Enter just after compositionend.
+              // 部分鍵盤會在組字結束後立即送出候選字的 Enter，需避免誤觸確認。
               if(event.timeStamp-lastCompositionEnd.current<40)return;
               submit();
           };

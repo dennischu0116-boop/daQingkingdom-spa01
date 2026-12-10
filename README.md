@@ -4,8 +4,8 @@
 
 ## 作業架構
 
-- SPA：Vite
-- UI：React 18
+- SPA：Vite + TypeScript
+- UI：React 18 + Tailwind CSS
 - 身分驗證：Firebase Authentication（Google、Anonymous）
 - 資料庫：Cloud Firestore
 - 部署：Firebase Hosting
@@ -62,8 +62,9 @@ Firestore Rules 禁止瀏覽器自行建立或修改 `admins` 文件。
 ## 指令
 
 ```bash
-npm run generate  # 將既有 React 片段組成 Vite JSX 入口
+npm run generate  # 將既有 React 片段組成 Vite TSX 入口
 npm run dev       # 本機開發伺服器
+npm run typecheck # 產生 TSX 並執行 TypeScript 型別檢查
 npm run build     # 產生 dist/
 npm run verify    # 建置並檢查 SPA、Firebase 設定與素材
 npm run preview   # 預覽正式建置
@@ -72,8 +73,8 @@ npm run preview   # 預覽正式建置
 ## 目錄
 
 ```text
-src/firebase/bridge.js   Firebase Auth／Firestore 相容資料層
-src/generated/           建置時產生的 React 與 CSS
+src/firebase/bridge.ts   Firebase Auth／Firestore TypeScript 相容資料層
+src/generated/           建置時產生的 React TSX 與 CSS
 public/assets/            人物、音效與動畫素材
 *.html                    原遊戲 React 功能片段
 firestore.rules           存檔隔離、排行榜與公告權限
