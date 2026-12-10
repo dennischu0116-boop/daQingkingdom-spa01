@@ -1,0 +1,11 @@
+[0:v]scale=1280:720,zoompan=z='min(zoom+0.0007,1.08)':d=1:s=1280x720:fps=24,format=yuv420p,settb=AVTB[v0];
+[1:v]scale=1280:720,zoompan=z='min(zoom+0.0006,1.07)':d=1:s=1280x720:fps=24,format=yuv420p,settb=AVTB[v1];
+[2:v]scale=1280:720,zoompan=z='min(zoom+0.0005,1.06)':d=1:s=1280x720:fps=24,format=yuv420p,settb=AVTB[v2];
+[3:v]scale=1280:720,zoompan=z='min(zoom+0.0005,1.05)':d=1:s=1280x720:fps=24,format=rgba[ed];
+[5:v]scale=400:267,format=rgba[seal];
+[ed][seal]overlay=x=730:y='if(lt(t,0.65),-240+t*800,280)':enable='between(t,0,1.45)',drawbox=x=820:y=275:w=140:h=140:color=0x951d18@0.75:t=10:enable='gte(t,1.35)',drawbox=x=831:y=286:w=118:h=118:color=0x951d18@0.60:t=3:enable='gte(t,1.35)',drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc:text='御璽':fontsize=52:fontcolor=0x951d18@0.78:x=838:y=310:enable='gte(t,1.35)',format=yuv420p,settb=AVTB[v3];
+[4:v]scale=1280:720,zoompan=z='min(zoom+0.0003,1.04)':d=1:s=1280x720:fps=24,format=yuv420p,settb=AVTB[v4];
+[v0][v1]xfade=transition=fade:duration=0.4:offset=3.0[x1];
+[x1][v2]xfade=transition=fade:duration=0.4:offset=6.0[x2];
+[x2][v3]xfade=transition=fade:duration=0.4:offset=9.0[x3];
+[x3][v4]xfade=transition=fade:duration=0.4:offset=11.0,fade=t=in:st=0:d=0.5,fade=t=out:st=14.5:d=0.5[vout]

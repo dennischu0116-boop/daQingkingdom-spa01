@@ -1,0 +1,60 @@
+      const OPENING_CINEMATIC_BASE=String(globalThis.QING_CINEMATIC_ASSET_BASE || "https://dennischu0116-boop.github.io/dachikingdom/assets/cinematics/").replace(/\/?$/, "/");
+      const OPENING_CINEMATIC_POSTER=`${OPENING_CINEMATIC_BASE}opening-poster.webp`;
+      const OPENING_CINEMATIC_FRAMES=['landscape','forbidden-city','coronation','edict-background','title-background'].map(name=>`${OPENING_CINEMATIC_BASE}${name}.webp`);
+      const OPENING_CINEMATIC_SEAL=`${OPENING_CINEMATIC_BASE}jade-seal.webp`;
+      const OPENING_CINEMATIC_LINES=['萬里河山，千秋社稷。','奉天承運，新帝即位。','文治武功，盛衰興亡。','自此，天下由你執掌。'];
+      const OPENING_CINEMATIC_PARTICLES=[[12,68],[19,29],[27,54],[34,18],[42,76],[51,37],[58,62],[66,24],[73,71],[81,42],[88,19],[93,58]];
+      const openingCinematicSceneAt=time=>time<3?0:time<6?1:time<9?2:time<11?3:4;
+      const openingCinematicMotionBlocked=(reduceMotion,explicitPlay)=>reduceMotion&&!explicitPlay;
+      const attachOpeningStoryboard=({onScene,onEnd},clock=globalThis)=>{
+          let active=true;
+          const timers=[];
+          const schedule=(callback,delay)=>{const id=clock.setTimeout(callback,delay);timers.push(id);return id;};
+          const clearTimers=()=>{timers.forEach(id=>clock.clearTimeout(id));timers.length=0;};
+          [3,6,9,11].forEach((second,index)=>schedule(()=>{if(active)onScene(index+1);},second*1000));
+          schedule(()=>{if(active)onEnd();},15000);
+          return ()=>{active=false;clearTimers();};
+      };
+
+      const OpeningCinematic=({onComplete,reduceMotion=false,replay=false})=>{
+          const completedRef=useRef(false);
+          const [scene,setScene]=useState(0),[failedFrames,setFailedFrames]=useState({}),[sealFailed,setSealFailed]=useState(false),[forcePlay,setForcePlay]=useState(false);
+          const frameFailed=!!failedFrames[scene];
+          const staticForMotion=openingCinematicMotionBlocked(reduceMotion,replay||forcePlay);
+          const finish=()=>{
+              if(completedRef.current)return;
+              completedRef.current=true;
+              onComplete();
+          };
+          useEffect(()=>{
+              if(staticForMotion)return;
+              const detach=attachOpeningStoryboard({onScene:setScene,onEnd:finish});
+              const keydown=event=>{if(event.key==='Escape')finish();};
+              window.addEventListener('keydown',keydown);
+              return ()=>{detach();window.removeEventListener('keydown',keydown);};
+          },[staticForMotion]);
+          return <div className="fixed inset-0 z-[250] flex flex-col items-center justify-center bg-[#101112] px-3 py-5 text-amber-50" role="dialog" aria-modal="true" aria-label="奉天承運・開局動畫">
+              <div className="w-full max-w-6xl flex justify-end mb-3" style={{paddingTop:'env(safe-area-inset-top)'}}>
+                  <button onClick={finish} className="rounded-lg border border-amber-300 bg-stone-900 px-5 py-3 text-base font-bold text-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-200">跳過動畫</button>
+              </div>
+              <div className="opening-storyboard-stage relative aspect-video w-full max-w-6xl overflow-hidden bg-[#15191B] shadow-2xl" style={{maxHeight:'calc(100dvh - 12rem)',backgroundImage:`url(${OPENING_CINEMATIC_POSTER})`,backgroundSize:'contain',backgroundRepeat:'no-repeat',backgroundPosition:'center'}}>
+                  {!staticForMotion&&OPENING_CINEMATIC_FRAMES.map((url,index)=><div key={index} className={`opening-storyboard-frame absolute inset-0 ${scene===index?'is-active':''}`} aria-hidden="true">
+                      {!failedFrames[index]&&<img src={url} onError={()=>setFailedFrames(previous=>({...previous,[index]:true}))} alt="" className={`opening-storyboard-image opening-camera-${index} h-full w-full object-contain`} />}
+                      {index<3&&<><div className="opening-storyboard-haze absolute inset-0"/><div className="opening-storyboard-rays absolute inset-0"/></>}
+                      {(index===2||index===4)&&<div className="opening-storyboard-particles absolute inset-0">{OPENING_CINEMATIC_PARTICLES.map(([left,top],particle)=><span key={particle} className="opening-storyboard-particle" style={{left:`${left}%`,top:`${top}%`,animationDelay:`${(particle%5)*.24}s`}}/>)}</div>}
+                      {index===3&&<><div className="opening-storyboard-imprint">御璽</div>{!sealFailed&&scene===3&&<img src={OPENING_CINEMATIC_SEAL} onError={()=>setSealFailed(true)} alt="" className="opening-storyboard-seal absolute w-1/4" style={{left:'59%',top:'31%'}} />}</>}
+                  </div>)}
+                  {(staticForMotion||frameFailed||scene===4)&&<div className={`opening-storyboard-title pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/20 px-3 text-center font-serif ${scene===4&&!staticForMotion&&!frameFailed?'is-animated':''}`}>
+                      <span className="opening-title-kicker text-sm text-amber-300 sm:text-2xl">奉天承運</span>
+                      <strong className="opening-title-name my-2 text-3xl tracking-[.08em] text-amber-100 sm:my-4 sm:text-7xl">大清帝國</strong>
+                      <span className="opening-title-english text-sm tracking-[.12em] text-amber-300 sm:text-3xl">DACHI KINGDOM</span>
+                      <span className="opening-title-subtitle mt-4 text-xs text-amber-100 sm:text-xl">江山由你執掌</span>
+                      {scene===4&&!staticForMotion&&!frameFailed&&<span className="opening-title-gleam absolute inset-y-0 w-1/4"/>}
+                  </div>}
+              </div>
+              <div className="flex min-h-24 w-full max-w-6xl flex-col items-center justify-center gap-3 px-2 py-3 text-center" style={{paddingBottom:'env(safe-area-inset-bottom)'}}>
+                  <p key={scene} className="opening-storyboard-caption font-serif text-xl leading-8 text-amber-100 sm:text-3xl" aria-live="polite">{staticForMotion?'目前使用減少動態效果；可自行選擇播放開局動畫。':frameFailed?`第${scene+1}幕圖片暫時無法顯示，可繼續觀看或進入遊戲。`:scene<4?OPENING_CINEMATIC_LINES[scene]:''}</p>
+                  {staticForMotion?<div className="flex flex-wrap justify-center gap-3"><button onClick={()=>setForcePlay(true)} className="rounded-lg bg-amber-600 px-8 py-3 text-lg font-bold text-white focus:outline-none focus:ring-2 focus:ring-amber-200">播放動畫</button><button onClick={finish} className="rounded-lg border border-amber-300 px-8 py-3 text-lg font-bold text-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-200">進入遊戲</button></div>:frameFailed?<button onClick={finish} className="rounded-lg bg-amber-600 px-8 py-3 text-lg font-bold text-white focus:outline-none focus:ring-2 focus:ring-amber-200">進入遊戲</button>:<p className="text-xs text-stone-400">可隨時跳過・動畫不影響遊戲進度</p>}
+              </div>
+          </div>;
+      };

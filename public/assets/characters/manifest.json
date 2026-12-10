@@ -1,0 +1,943 @@
+{
+  "version": "v1.6.9",
+  "status": "PRODUCTION",
+  "counts": {
+    "civil": 24,
+    "military": 20,
+    "consort": 30,
+    "special": 21,
+    "special_military": 17,
+    "special_civil": 8,
+    "royal_prince": 32,
+    "royal_princess": 32,
+    "emperor": 4
+  },
+  "emperorAvatars": {
+    "emperor_001": "emperors/emperor_001.webp",
+    "emperor_002": "emperors/emperor_002.webp",
+    "emperor_003": "emperors/emperor_003.webp",
+    "emperor_004": "emperors/emperor_004.webp"
+  },
+  "portraits": {
+    "civil_middle_001": {
+      "thumb": "thumbs/civil_middle_001.webp",
+      "headshot": "headshots/civil_middle_001.webp",
+      "full": "portraits/civil_middle_001.webp"
+    },
+    "civil_middle_002": {
+      "thumb": "thumbs/civil_middle_002.webp",
+      "headshot": "headshots/civil_middle_002.webp",
+      "full": "portraits/civil_middle_002.webp"
+    },
+    "civil_middle_003": {
+      "thumb": "thumbs/civil_middle_003.webp",
+      "headshot": "headshots/civil_middle_003.webp",
+      "full": "portraits/civil_middle_003.webp"
+    },
+    "civil_middle_004": {
+      "thumb": "thumbs/civil_middle_004.webp",
+      "headshot": "headshots/civil_middle_004.webp",
+      "full": "portraits/civil_middle_004.webp"
+    },
+    "civil_middle_005": {
+      "thumb": "thumbs/civil_middle_005.webp",
+      "headshot": "headshots/civil_middle_005.webp",
+      "full": "portraits/civil_middle_005.webp"
+    },
+    "civil_middle_006": {
+      "thumb": "thumbs/civil_middle_006.webp",
+      "headshot": "headshots/civil_middle_006.webp",
+      "full": "portraits/civil_middle_006.webp"
+    },
+    "civil_middle_007": {
+      "thumb": "thumbs/civil_middle_007.webp",
+      "headshot": "headshots/civil_middle_007.webp",
+      "full": "portraits/civil_middle_007.webp"
+    },
+    "civil_middle_008": {
+      "thumb": "thumbs/civil_middle_008.webp",
+      "headshot": "headshots/civil_middle_008.webp",
+      "full": "portraits/civil_middle_008.webp"
+    },
+    "civil_middle_009": {
+      "thumb": "thumbs/civil_middle_009.webp",
+      "headshot": "headshots/civil_middle_009.webp",
+      "full": "portraits/civil_middle_009.webp"
+    },
+    "civil_middle_010": {
+      "thumb": "thumbs/civil_middle_010.webp",
+      "headshot": "headshots/civil_middle_010.webp",
+      "full": "portraits/civil_middle_010.webp"
+    },
+    "civil_senior_001": {
+      "thumb": "thumbs/civil_senior_001.webp",
+      "headshot": "headshots/civil_senior_001.webp",
+      "full": "portraits/civil_senior_001.webp"
+    },
+    "civil_senior_002": {
+      "thumb": "thumbs/civil_senior_002.webp",
+      "headshot": "headshots/civil_senior_002.webp",
+      "full": "portraits/civil_senior_002.webp"
+    },
+    "civil_senior_003": {
+      "thumb": "thumbs/civil_senior_003.webp",
+      "headshot": "headshots/civil_senior_003.webp",
+      "full": "portraits/civil_senior_003.webp"
+    },
+    "civil_senior_004": {
+      "thumb": "thumbs/civil_senior_004.webp",
+      "headshot": "headshots/civil_senior_004.webp",
+      "full": "portraits/civil_senior_004.webp"
+    },
+    "civil_senior_005": {
+      "thumb": "thumbs/civil_senior_005.webp",
+      "headshot": "headshots/civil_senior_005.webp",
+      "full": "portraits/civil_senior_005.webp"
+    },
+    "civil_senior_006": {
+      "thumb": "thumbs/civil_senior_006.webp",
+      "headshot": "headshots/civil_senior_006.webp",
+      "full": "portraits/civil_senior_006.webp"
+    },
+    "civil_young_001": {
+      "thumb": "thumbs/civil_young_001.webp",
+      "headshot": "headshots/civil_young_001.webp",
+      "full": "portraits/civil_young_001.webp"
+    },
+    "civil_young_002": {
+      "thumb": "thumbs/civil_young_002.webp",
+      "headshot": "headshots/civil_young_002.webp",
+      "full": "portraits/civil_young_002.webp"
+    },
+    "civil_young_003": {
+      "thumb": "thumbs/civil_young_003.webp",
+      "headshot": "headshots/civil_young_003.webp",
+      "full": "portraits/civil_young_003.webp"
+    },
+    "civil_young_004": {
+      "thumb": "thumbs/civil_young_004.webp",
+      "headshot": "headshots/civil_young_004.webp",
+      "full": "portraits/civil_young_004.webp"
+    },
+    "civil_young_005": {
+      "thumb": "thumbs/civil_young_005.webp",
+      "headshot": "headshots/civil_young_005.webp",
+      "full": "portraits/civil_young_005.webp"
+    },
+    "civil_young_006": {
+      "thumb": "thumbs/civil_young_006.webp",
+      "headshot": "headshots/civil_young_006.webp",
+      "full": "portraits/civil_young_006.webp"
+    },
+    "civil_young_007": {
+      "thumb": "thumbs/civil_young_007.webp",
+      "headshot": "headshots/civil_young_007.webp",
+      "full": "portraits/civil_young_007.webp"
+    },
+    "civil_young_008": {
+      "thumb": "thumbs/civil_young_008.webp",
+      "headshot": "headshots/civil_young_008.webp",
+      "full": "portraits/civil_young_008.webp"
+    },
+    "consort_middle_001": {
+      "thumb": "thumbs/consort_middle_001.webp",
+      "headshot": "headshots/consort_middle_001.webp",
+      "full": "portraits/consort_middle_001.webp"
+    },
+    "consort_middle_002": {
+      "thumb": "thumbs/consort_middle_002.webp",
+      "headshot": "headshots/consort_middle_002.webp",
+      "full": "portraits/consort_middle_002.webp"
+    },
+    "consort_middle_003": {
+      "thumb": "thumbs/consort_middle_003.webp",
+      "headshot": "headshots/consort_middle_003.webp",
+      "full": "portraits/consort_middle_003.webp"
+    },
+    "consort_middle_004": {
+      "thumb": "thumbs/consort_middle_004.webp",
+      "headshot": "headshots/consort_middle_004.webp",
+      "full": "portraits/consort_middle_004.webp"
+    },
+    "consort_middle_005": {
+      "thumb": "thumbs/consort_middle_005.webp",
+      "headshot": "headshots/consort_middle_005.webp",
+      "full": "portraits/consort_middle_005.webp"
+    },
+    "consort_middle_006": {
+      "thumb": "thumbs/consort_middle_006.webp",
+      "headshot": "headshots/consort_middle_006.webp",
+      "full": "portraits/consort_middle_006.webp"
+    },
+    "consort_middle_007": {
+      "thumb": "thumbs/consort_middle_007.webp",
+      "headshot": "headshots/consort_middle_007.webp",
+      "full": "portraits/consort_middle_007.webp"
+    },
+    "consort_middle_008": {
+      "thumb": "thumbs/consort_middle_008.webp",
+      "headshot": "headshots/consort_middle_008.webp",
+      "full": "portraits/consort_middle_008.webp"
+    },
+    "consort_middle_009": {
+      "thumb": "thumbs/consort_middle_009.webp",
+      "headshot": "headshots/consort_middle_009.webp",
+      "full": "portraits/consort_middle_009.webp"
+    },
+    "consort_middle_010": {
+      "thumb": "thumbs/consort_middle_010.webp",
+      "headshot": "headshots/consort_middle_010.webp",
+      "full": "portraits/consort_middle_010.webp"
+    },
+    "consort_middle_011": {
+      "thumb": "thumbs/consort_middle_011.webp",
+      "headshot": "headshots/consort_middle_011.webp",
+      "full": "portraits/consort_middle_011.webp"
+    },
+    "consort_middle_012": {
+      "thumb": "thumbs/consort_middle_012.webp",
+      "headshot": "headshots/consort_middle_012.webp",
+      "full": "portraits/consort_middle_012.webp"
+    },
+    "consort_senior_001": {
+      "thumb": "thumbs/consort_senior_001.webp",
+      "headshot": "headshots/consort_senior_001.webp",
+      "full": "portraits/consort_senior_001.webp"
+    },
+    "consort_senior_002": {
+      "thumb": "thumbs/consort_senior_002.webp",
+      "headshot": "headshots/consort_senior_002.webp",
+      "full": "portraits/consort_senior_002.webp"
+    },
+    "consort_senior_003": {
+      "thumb": "thumbs/consort_senior_003.webp",
+      "headshot": "headshots/consort_senior_003.webp",
+      "full": "portraits/consort_senior_003.webp"
+    },
+    "consort_senior_004": {
+      "thumb": "thumbs/consort_senior_004.webp",
+      "headshot": "headshots/consort_senior_004.webp",
+      "full": "portraits/consort_senior_004.webp"
+    },
+    "consort_senior_005": {
+      "thumb": "thumbs/consort_senior_005.webp",
+      "headshot": "headshots/consort_senior_005.webp",
+      "full": "portraits/consort_senior_005.webp"
+    },
+    "consort_young_001": {
+      "thumb": "thumbs/consort_young_001.webp",
+      "headshot": "headshots/consort_young_001.webp",
+      "full": "portraits/consort_young_001.webp"
+    },
+    "consort_young_002": {
+      "thumb": "thumbs/consort_young_002.webp",
+      "headshot": "headshots/consort_young_002.webp",
+      "full": "portraits/consort_young_002.webp"
+    },
+    "consort_young_003": {
+      "thumb": "thumbs/consort_young_003.webp",
+      "headshot": "headshots/consort_young_003.webp",
+      "full": "portraits/consort_young_003.webp"
+    },
+    "consort_young_004": {
+      "thumb": "thumbs/consort_young_004.webp",
+      "headshot": "headshots/consort_young_004.webp",
+      "full": "portraits/consort_young_004.webp"
+    },
+    "consort_young_005": {
+      "thumb": "thumbs/consort_young_005.webp",
+      "headshot": "headshots/consort_young_005.webp",
+      "full": "portraits/consort_young_005.webp"
+    },
+    "consort_young_006": {
+      "thumb": "thumbs/consort_young_006.webp",
+      "headshot": "headshots/consort_young_006.webp",
+      "full": "portraits/consort_young_006.webp"
+    },
+    "consort_young_007": {
+      "thumb": "thumbs/consort_young_007.webp",
+      "headshot": "headshots/consort_young_007.webp",
+      "full": "portraits/consort_young_007.webp"
+    },
+    "consort_young_008": {
+      "thumb": "thumbs/consort_young_008.webp",
+      "headshot": "headshots/consort_young_008.webp",
+      "full": "portraits/consort_young_008.webp"
+    },
+    "consort_young_009": {
+      "thumb": "thumbs/consort_young_009.webp",
+      "headshot": "headshots/consort_young_009.webp",
+      "full": "portraits/consort_young_009.webp"
+    },
+    "consort_young_010": {
+      "thumb": "thumbs/consort_young_010.webp",
+      "headshot": "headshots/consort_young_010.webp",
+      "full": "portraits/consort_young_010.webp"
+    },
+    "consort_young_011": {
+      "thumb": "thumbs/consort_young_011.webp",
+      "headshot": "headshots/consort_young_011.webp",
+      "full": "portraits/consort_young_011.webp"
+    },
+    "consort_young_012": {
+      "thumb": "thumbs/consort_young_012.webp",
+      "headshot": "headshots/consort_young_012.webp",
+      "full": "portraits/consort_young_012.webp"
+    },
+    "consort_young_013": {
+      "thumb": "thumbs/consort_young_013.webp",
+      "headshot": "headshots/consort_young_013.webp",
+      "full": "portraits/consort_young_013.webp"
+    },
+    "military_middle_001": {
+      "thumb": "thumbs/military_middle_001.webp",
+      "headshot": "headshots/military_middle_001.webp",
+      "full": "portraits/military_middle_001.webp"
+    },
+    "military_middle_002": {
+      "thumb": "thumbs/military_middle_002.webp",
+      "headshot": "headshots/military_middle_002.webp",
+      "full": "portraits/military_middle_002.webp"
+    },
+    "military_middle_003": {
+      "thumb": "thumbs/military_middle_003.webp",
+      "headshot": "headshots/military_middle_003.webp",
+      "full": "portraits/military_middle_003.webp"
+    },
+    "military_middle_004": {
+      "thumb": "thumbs/military_middle_004.webp",
+      "headshot": "headshots/military_middle_004.webp",
+      "full": "portraits/military_middle_004.webp"
+    },
+    "military_middle_005": {
+      "thumb": "thumbs/military_middle_005.webp",
+      "headshot": "headshots/military_middle_005.webp",
+      "full": "portraits/military_middle_005.webp"
+    },
+    "military_middle_006": {
+      "thumb": "thumbs/military_middle_006.webp",
+      "headshot": "headshots/military_middle_006.webp",
+      "full": "portraits/military_middle_006.webp"
+    },
+    "military_middle_007": {
+      "thumb": "thumbs/military_middle_007.webp",
+      "headshot": "headshots/military_middle_007.webp",
+      "full": "portraits/military_middle_007.webp"
+    },
+    "military_middle_008": {
+      "thumb": "thumbs/military_middle_008.webp",
+      "headshot": "headshots/military_middle_008.webp",
+      "full": "portraits/military_middle_008.webp"
+    },
+    "military_senior_001": {
+      "thumb": "thumbs/military_senior_001.webp",
+      "headshot": "headshots/military_senior_001.webp",
+      "full": "portraits/military_senior_001.webp"
+    },
+    "military_senior_002": {
+      "thumb": "thumbs/military_senior_002.webp",
+      "headshot": "headshots/military_senior_002.webp",
+      "full": "portraits/military_senior_002.webp"
+    },
+    "military_senior_003": {
+      "thumb": "thumbs/military_senior_003.webp",
+      "headshot": "headshots/military_senior_003.webp",
+      "full": "portraits/military_senior_003.webp"
+    },
+    "military_senior_004": {
+      "thumb": "thumbs/military_senior_004.webp",
+      "headshot": "headshots/military_senior_004.webp",
+      "full": "portraits/military_senior_004.webp"
+    },
+    "military_young_001": {
+      "thumb": "thumbs/military_young_001.webp",
+      "headshot": "headshots/military_young_001.webp",
+      "full": "portraits/military_young_001.webp"
+    },
+    "military_young_002": {
+      "thumb": "thumbs/military_young_002.webp",
+      "headshot": "headshots/military_young_002.webp",
+      "full": "portraits/military_young_002.webp"
+    },
+    "military_young_003": {
+      "thumb": "thumbs/military_young_003.webp",
+      "headshot": "headshots/military_young_003.webp",
+      "full": "portraits/military_young_003.webp"
+    },
+    "military_young_004": {
+      "thumb": "thumbs/military_young_004.webp",
+      "headshot": "headshots/military_young_004.webp",
+      "full": "portraits/military_young_004.webp"
+    },
+    "military_young_005": {
+      "thumb": "thumbs/military_young_005.webp",
+      "headshot": "headshots/military_young_005.webp",
+      "full": "portraits/military_young_005.webp"
+    },
+    "military_young_006": {
+      "thumb": "thumbs/military_young_006.webp",
+      "headshot": "headshots/military_young_006.webp",
+      "full": "portraits/military_young_006.webp"
+    },
+    "military_young_007": {
+      "thumb": "thumbs/military_young_007.webp",
+      "headshot": "headshots/military_young_007.webp",
+      "full": "portraits/military_young_007.webp"
+    },
+    "military_young_008": {
+      "thumb": "thumbs/military_young_008.webp",
+      "headshot": "headshots/military_young_008.webp",
+      "full": "portraits/military_young_008.webp"
+    },
+    "royal_prince_001_adult": {
+      "thumb": "thumbs/royal_prince_001_adult.webp",
+      "headshot": "headshots/royal_prince_001_adult.webp",
+      "full": "portraits/royal_prince_001_adult.webp"
+    },
+    "royal_prince_001_child": {
+      "thumb": "thumbs/royal_prince_001_child.webp",
+      "headshot": "headshots/royal_prince_001_child.webp",
+      "full": "portraits/royal_prince_001_child.webp"
+    },
+    "royal_prince_002_adult": {
+      "thumb": "thumbs/royal_prince_002_adult.webp",
+      "headshot": "headshots/royal_prince_002_adult.webp",
+      "full": "portraits/royal_prince_002_adult.webp"
+    },
+    "royal_prince_002_child": {
+      "thumb": "thumbs/royal_prince_002_child.webp",
+      "headshot": "headshots/royal_prince_002_child.webp",
+      "full": "portraits/royal_prince_002_child.webp"
+    },
+    "royal_prince_003_adult": {
+      "thumb": "thumbs/royal_prince_003_adult.webp",
+      "headshot": "headshots/royal_prince_003_adult.webp",
+      "full": "portraits/royal_prince_003_adult.webp"
+    },
+    "royal_prince_003_child": {
+      "thumb": "thumbs/royal_prince_003_child.webp",
+      "headshot": "headshots/royal_prince_003_child.webp",
+      "full": "portraits/royal_prince_003_child.webp"
+    },
+    "royal_prince_004_adult": {
+      "thumb": "thumbs/royal_prince_004_adult.webp",
+      "headshot": "headshots/royal_prince_004_adult.webp",
+      "full": "portraits/royal_prince_004_adult.webp"
+    },
+    "royal_prince_004_child": {
+      "thumb": "thumbs/royal_prince_004_child.webp",
+      "headshot": "headshots/royal_prince_004_child.webp",
+      "full": "portraits/royal_prince_004_child.webp"
+    },
+    "royal_prince_005_adult": {
+      "thumb": "thumbs/royal_prince_005_adult.webp",
+      "headshot": "headshots/royal_prince_005_adult.webp",
+      "full": "portraits/royal_prince_005_adult.webp"
+    },
+    "royal_prince_005_child": {
+      "thumb": "thumbs/royal_prince_005_child.webp",
+      "headshot": "headshots/royal_prince_005_child.webp",
+      "full": "portraits/royal_prince_005_child.webp"
+    },
+    "royal_prince_006_adult": {
+      "thumb": "thumbs/royal_prince_006_adult.webp",
+      "headshot": "headshots/royal_prince_006_adult.webp",
+      "full": "portraits/royal_prince_006_adult.webp"
+    },
+    "royal_prince_006_child": {
+      "thumb": "thumbs/royal_prince_006_child.webp",
+      "headshot": "headshots/royal_prince_006_child.webp",
+      "full": "portraits/royal_prince_006_child.webp"
+    },
+    "royal_prince_007_adult": {
+      "thumb": "thumbs/royal_prince_007_adult.webp",
+      "headshot": "headshots/royal_prince_007_adult.webp",
+      "full": "portraits/royal_prince_007_adult.webp"
+    },
+    "royal_prince_007_child": {
+      "thumb": "thumbs/royal_prince_007_child.webp",
+      "headshot": "headshots/royal_prince_007_child.webp",
+      "full": "portraits/royal_prince_007_child.webp"
+    },
+    "royal_prince_008_adult": {
+      "thumb": "thumbs/royal_prince_008_adult.webp",
+      "headshot": "headshots/royal_prince_008_adult.webp",
+      "full": "portraits/royal_prince_008_adult.webp"
+    },
+    "royal_prince_008_child": {
+      "thumb": "thumbs/royal_prince_008_child.webp",
+      "headshot": "headshots/royal_prince_008_child.webp",
+      "full": "portraits/royal_prince_008_child.webp"
+    },
+    "royal_prince_009_adult": {
+      "thumb": "thumbs/royal_prince_009_adult.webp",
+      "headshot": "headshots/royal_prince_009_adult.webp",
+      "full": "portraits/royal_prince_009_adult.webp"
+    },
+    "royal_prince_009_child": {
+      "thumb": "thumbs/royal_prince_009_child.webp",
+      "headshot": "headshots/royal_prince_009_child.webp",
+      "full": "portraits/royal_prince_009_child.webp"
+    },
+    "royal_prince_010_adult": {
+      "thumb": "thumbs/royal_prince_010_adult.webp",
+      "headshot": "headshots/royal_prince_010_adult.webp",
+      "full": "portraits/royal_prince_010_adult.webp"
+    },
+    "royal_prince_010_child": {
+      "thumb": "thumbs/royal_prince_010_child.webp",
+      "headshot": "headshots/royal_prince_010_child.webp",
+      "full": "portraits/royal_prince_010_child.webp"
+    },
+    "royal_prince_011_adult": {
+      "thumb": "thumbs/royal_prince_011_adult.webp",
+      "headshot": "headshots/royal_prince_011_adult.webp",
+      "full": "portraits/royal_prince_011_adult.webp"
+    },
+    "royal_prince_011_child": {
+      "thumb": "thumbs/royal_prince_011_child.webp",
+      "headshot": "headshots/royal_prince_011_child.webp",
+      "full": "portraits/royal_prince_011_child.webp"
+    },
+    "royal_prince_012_adult": {
+      "thumb": "thumbs/royal_prince_012_adult.webp",
+      "headshot": "headshots/royal_prince_012_adult.webp",
+      "full": "portraits/royal_prince_012_adult.webp"
+    },
+    "royal_prince_012_child": {
+      "thumb": "thumbs/royal_prince_012_child.webp",
+      "headshot": "headshots/royal_prince_012_child.webp",
+      "full": "portraits/royal_prince_012_child.webp"
+    },
+    "royal_prince_013_adult": {
+      "thumb": "thumbs/royal_prince_013_adult.webp",
+      "headshot": "headshots/royal_prince_013_adult.webp",
+      "full": "portraits/royal_prince_013_adult.webp"
+    },
+    "royal_prince_013_child": {
+      "thumb": "thumbs/royal_prince_013_child.webp",
+      "headshot": "headshots/royal_prince_013_child.webp",
+      "full": "portraits/royal_prince_013_child.webp"
+    },
+    "royal_prince_014_adult": {
+      "thumb": "thumbs/royal_prince_014_adult.webp",
+      "headshot": "headshots/royal_prince_014_adult.webp",
+      "full": "portraits/royal_prince_014_adult.webp"
+    },
+    "royal_prince_014_child": {
+      "thumb": "thumbs/royal_prince_014_child.webp",
+      "headshot": "headshots/royal_prince_014_child.webp",
+      "full": "portraits/royal_prince_014_child.webp"
+    },
+    "royal_prince_015_adult": {
+      "thumb": "thumbs/royal_prince_015_adult.webp",
+      "headshot": "headshots/royal_prince_015_adult.webp",
+      "full": "portraits/royal_prince_015_adult.webp"
+    },
+    "royal_prince_015_child": {
+      "thumb": "thumbs/royal_prince_015_child.webp",
+      "headshot": "headshots/royal_prince_015_child.webp",
+      "full": "portraits/royal_prince_015_child.webp"
+    },
+    "royal_prince_016_adult": {
+      "thumb": "thumbs/royal_prince_016_adult.webp",
+      "headshot": "headshots/royal_prince_016_adult.webp",
+      "full": "portraits/royal_prince_016_adult.webp"
+    },
+    "royal_prince_016_child": {
+      "thumb": "thumbs/royal_prince_016_child.webp",
+      "headshot": "headshots/royal_prince_016_child.webp",
+      "full": "portraits/royal_prince_016_child.webp"
+    },
+    "royal_princess_001_adult": {
+      "thumb": "thumbs/royal_princess_001_adult.webp",
+      "headshot": "headshots/royal_princess_001_adult.webp",
+      "full": "portraits/royal_princess_001_adult.webp"
+    },
+    "royal_princess_001_child": {
+      "thumb": "thumbs/royal_princess_001_child.webp",
+      "headshot": "headshots/royal_princess_001_child.webp",
+      "full": "portraits/royal_princess_001_child.webp"
+    },
+    "royal_princess_002_adult": {
+      "thumb": "thumbs/royal_princess_002_adult.webp",
+      "headshot": "headshots/royal_princess_002_adult.webp",
+      "full": "portraits/royal_princess_002_adult.webp"
+    },
+    "royal_princess_002_child": {
+      "thumb": "thumbs/royal_princess_002_child.webp",
+      "headshot": "headshots/royal_princess_002_child.webp",
+      "full": "portraits/royal_princess_002_child.webp"
+    },
+    "royal_princess_003_adult": {
+      "thumb": "thumbs/royal_princess_003_adult.webp",
+      "headshot": "headshots/royal_princess_003_adult.webp",
+      "full": "portraits/royal_princess_003_adult.webp"
+    },
+    "royal_princess_003_child": {
+      "thumb": "thumbs/royal_princess_003_child.webp",
+      "headshot": "headshots/royal_princess_003_child.webp",
+      "full": "portraits/royal_princess_003_child.webp"
+    },
+    "royal_princess_004_adult": {
+      "thumb": "thumbs/royal_princess_004_adult.webp",
+      "headshot": "headshots/royal_princess_004_adult.webp",
+      "full": "portraits/royal_princess_004_adult.webp"
+    },
+    "royal_princess_004_child": {
+      "thumb": "thumbs/royal_princess_004_child.webp",
+      "headshot": "headshots/royal_princess_004_child.webp",
+      "full": "portraits/royal_princess_004_child.webp"
+    },
+    "royal_princess_005_adult": {
+      "thumb": "thumbs/royal_princess_005_adult.webp",
+      "headshot": "headshots/royal_princess_005_adult.webp",
+      "full": "portraits/royal_princess_005_adult.webp"
+    },
+    "royal_princess_005_child": {
+      "thumb": "thumbs/royal_princess_005_child.webp",
+      "headshot": "headshots/royal_princess_005_child.webp",
+      "full": "portraits/royal_princess_005_child.webp"
+    },
+    "royal_princess_006_adult": {
+      "thumb": "thumbs/royal_princess_006_adult.webp",
+      "headshot": "headshots/royal_princess_006_adult.webp",
+      "full": "portraits/royal_princess_006_adult.webp"
+    },
+    "royal_princess_006_child": {
+      "thumb": "thumbs/royal_princess_006_child.webp",
+      "headshot": "headshots/royal_princess_006_child.webp",
+      "full": "portraits/royal_princess_006_child.webp"
+    },
+    "royal_princess_007_adult": {
+      "thumb": "thumbs/royal_princess_007_adult.webp",
+      "headshot": "headshots/royal_princess_007_adult.webp",
+      "full": "portraits/royal_princess_007_adult.webp"
+    },
+    "royal_princess_007_child": {
+      "thumb": "thumbs/royal_princess_007_child.webp",
+      "headshot": "headshots/royal_princess_007_child.webp",
+      "full": "portraits/royal_princess_007_child.webp"
+    },
+    "royal_princess_008_adult": {
+      "thumb": "thumbs/royal_princess_008_adult.webp",
+      "headshot": "headshots/royal_princess_008_adult.webp",
+      "full": "portraits/royal_princess_008_adult.webp"
+    },
+    "royal_princess_008_child": {
+      "thumb": "thumbs/royal_princess_008_child.webp",
+      "headshot": "headshots/royal_princess_008_child.webp",
+      "full": "portraits/royal_princess_008_child.webp"
+    },
+    "royal_princess_009_adult": {
+      "thumb": "thumbs/royal_princess_009_adult.webp",
+      "headshot": "headshots/royal_princess_009_adult.webp",
+      "full": "portraits/royal_princess_009_adult.webp"
+    },
+    "royal_princess_009_child": {
+      "thumb": "thumbs/royal_princess_009_child.webp",
+      "headshot": "headshots/royal_princess_009_child.webp",
+      "full": "portraits/royal_princess_009_child.webp"
+    },
+    "royal_princess_010_adult": {
+      "thumb": "thumbs/royal_princess_010_adult.webp",
+      "headshot": "headshots/royal_princess_010_adult.webp",
+      "full": "portraits/royal_princess_010_adult.webp"
+    },
+    "royal_princess_010_child": {
+      "thumb": "thumbs/royal_princess_010_child.webp",
+      "headshot": "headshots/royal_princess_010_child.webp",
+      "full": "portraits/royal_princess_010_child.webp"
+    },
+    "royal_princess_011_adult": {
+      "thumb": "thumbs/royal_princess_011_adult.webp",
+      "headshot": "headshots/royal_princess_011_adult.webp",
+      "full": "portraits/royal_princess_011_adult.webp"
+    },
+    "royal_princess_011_child": {
+      "thumb": "thumbs/royal_princess_011_child.webp",
+      "headshot": "headshots/royal_princess_011_child.webp",
+      "full": "portraits/royal_princess_011_child.webp"
+    },
+    "royal_princess_012_adult": {
+      "thumb": "thumbs/royal_princess_012_adult.webp",
+      "headshot": "headshots/royal_princess_012_adult.webp",
+      "full": "portraits/royal_princess_012_adult.webp"
+    },
+    "royal_princess_012_child": {
+      "thumb": "thumbs/royal_princess_012_child.webp",
+      "headshot": "headshots/royal_princess_012_child.webp",
+      "full": "portraits/royal_princess_012_child.webp"
+    },
+    "royal_princess_013_adult": {
+      "thumb": "thumbs/royal_princess_013_adult.webp",
+      "headshot": "headshots/royal_princess_013_adult.webp",
+      "full": "portraits/royal_princess_013_adult.webp"
+    },
+    "royal_princess_013_child": {
+      "thumb": "thumbs/royal_princess_013_child.webp",
+      "headshot": "headshots/royal_princess_013_child.webp",
+      "full": "portraits/royal_princess_013_child.webp"
+    },
+    "royal_princess_014_adult": {
+      "thumb": "thumbs/royal_princess_014_adult.webp",
+      "headshot": "headshots/royal_princess_014_adult.webp",
+      "full": "portraits/royal_princess_014_adult.webp"
+    },
+    "royal_princess_014_child": {
+      "thumb": "thumbs/royal_princess_014_child.webp",
+      "headshot": "headshots/royal_princess_014_child.webp",
+      "full": "portraits/royal_princess_014_child.webp"
+    },
+    "royal_princess_015_adult": {
+      "thumb": "thumbs/royal_princess_015_adult.webp",
+      "headshot": "headshots/royal_princess_015_adult.webp",
+      "full": "portraits/royal_princess_015_adult.webp"
+    },
+    "royal_princess_015_child": {
+      "thumb": "thumbs/royal_princess_015_child.webp",
+      "headshot": "headshots/royal_princess_015_child.webp",
+      "full": "portraits/royal_princess_015_child.webp"
+    },
+    "royal_princess_016_adult": {
+      "thumb": "thumbs/royal_princess_016_adult.webp",
+      "headshot": "headshots/royal_princess_016_adult.webp",
+      "full": "portraits/royal_princess_016_adult.webp"
+    },
+    "royal_princess_016_child": {
+      "thumb": "thumbs/royal_princess_016_child.webp",
+      "headshot": "headshots/royal_princess_016_child.webp",
+      "full": "portraits/royal_princess_016_child.webp"
+    },
+    "special_diao_chan": {
+      "thumb": "thumbs/special_diao_chan.webp",
+      "headshot": "headshots/special_diao_chan.webp",
+      "full": "portraits/special_diao_chan.webp"
+    },
+    "special_wang_zhaojun": {
+      "thumb": "thumbs/special_wang_zhaojun.webp",
+      "headshot": "headshots/special_wang_zhaojun.webp",
+      "full": "portraits/special_wang_zhaojun.webp"
+    },
+    "special_wei_zifu": {
+      "thumb": "thumbs/special_wei_zifu.webp",
+      "headshot": "headshots/special_wei_zifu.webp",
+      "full": "portraits/special_wei_zifu.webp"
+    },
+    "special_xi_shi": {
+      "thumb": "thumbs/special_xi_shi.webp",
+      "headshot": "headshots/special_xi_shi.webp",
+      "full": "portraits/special_xi_shi.webp"
+    },
+    "special_xiaozhuang": {
+      "thumb": "thumbs/special_xiaozhuang.webp",
+      "headshot": "headshots/special_xiaozhuang.webp",
+      "full": "portraits/special_xiaozhuang.webp"
+    },
+    "special_yang_yuhuan": {
+      "thumb": "thumbs/special_yang_yuhuan.webp",
+      "headshot": "headshots/special_yang_yuhuan.webp",
+      "full": "portraits/special_yang_yuhuan.webp"
+    },
+    "special_yu_ji": {
+      "thumb": "thumbs/special_yu_ji.webp",
+      "headshot": "headshots/special_yu_ji.webp",
+      "full": "portraits/special_yu_ji.webp"
+    },
+    "special_zhangsun": {
+      "thumb": "thumbs/special_zhangsun.webp",
+      "headshot": "headshots/special_zhangsun.webp",
+      "full": "portraits/special_zhangsun.webp"
+    },
+    "special_zhao_feiyan": {
+      "thumb": "thumbs/special_zhao_feiyan.webp",
+      "headshot": "headshots/special_zhao_feiyan.webp",
+      "full": "portraits/special_zhao_feiyan.webp"
+    },
+    "special_zhen_mi": {
+      "thumb": "thumbs/special_zhen_mi.webp",
+      "headshot": "headshots/special_zhen_mi.webp",
+      "full": "portraits/special_zhen_mi.webp"
+    },
+    "special_wu_zetian": {
+      "thumb": "thumbs/special_wu_zetian.webp",
+      "headshot": "headshots/special_wu_zetian.webp",
+      "full": "portraits/special_wu_zetian.webp"
+    },
+    "special_lu_zhi": {
+      "thumb": "thumbs/special_lu_zhi.webp",
+      "headshot": "headshots/special_lu_zhi.webp",
+      "full": "portraits/special_lu_zhi.webp"
+    },
+    "special_da_qiao": {
+      "thumb": "thumbs/special_da_qiao.webp",
+      "headshot": "headshots/special_da_qiao.webp",
+      "full": "portraits/special_da_qiao.webp"
+    },
+    "special_xiao_qiao": {
+      "thumb": "thumbs/special_xiao_qiao.webp",
+      "headshot": "headshots/special_xiao_qiao.webp",
+      "full": "portraits/special_xiao_qiao.webp"
+    },
+    "special_chen_yuanyuan": {
+      "thumb": "thumbs/special_chen_yuanyuan.webp",
+      "headshot": "headshots/special_chen_yuanyuan.webp",
+      "full": "portraits/special_chen_yuanyuan.webp"
+    },
+    "special_li_shishi": {
+      "thumb": "thumbs/special_li_shishi.webp",
+      "headshot": "headshots/special_li_shishi.webp",
+      "full": "portraits/special_li_shishi.webp"
+    },
+    "special_hua_mulan": {
+      "thumb": "thumbs/special_hua_mulan.webp",
+      "headshot": "headshots/special_hua_mulan.webp",
+      "full": "portraits/special_hua_mulan.webp"
+    },
+    "special_sun_shangxiang": {
+      "thumb": "thumbs/special_sun_shangxiang.webp",
+      "headshot": "headshots/special_sun_shangxiang.webp",
+      "full": "portraits/special_sun_shangxiang.webp"
+    },
+    "special_li_qingzhao": {
+      "thumb": "thumbs/special_li_qingzhao.webp",
+      "headshot": "headshots/special_li_qingzhao.webp",
+      "full": "portraits/special_li_qingzhao.webp"
+    },
+    "special_cai_wenji": {
+      "thumb": "thumbs/special_cai_wenji.webp",
+      "headshot": "headshots/special_cai_wenji.webp",
+      "full": "portraits/special_cai_wenji.webp"
+    },
+    "special_ban_zhao": {
+      "thumb": "thumbs/special_ban_zhao.webp",
+      "headshot": "headshots/special_ban_zhao.webp",
+      "full": "portraits/special_ban_zhao.webp"
+    },
+    "special_talent_bai_qi": {
+      "thumb": "thumbs/special_talent_bai_qi.webp",
+      "headshot": "headshots/special_talent_bai_qi.webp",
+      "full": "portraits/special_talent_bai_qi.webp"
+    },
+    "special_talent_bao_zheng": {
+      "thumb": "thumbs/special_talent_bao_zheng.webp",
+      "headshot": "headshots/special_talent_bao_zheng.webp",
+      "full": "portraits/special_talent_bao_zheng.webp"
+    },
+    "special_talent_di_renjie": {
+      "thumb": "thumbs/special_talent_di_renjie.webp",
+      "headshot": "headshots/special_talent_di_renjie.webp",
+      "full": "portraits/special_talent_di_renjie.webp"
+    },
+    "special_talent_fan_zhongyan": {
+      "thumb": "thumbs/special_talent_fan_zhongyan.webp",
+      "headshot": "headshots/special_talent_fan_zhongyan.webp",
+      "full": "portraits/special_talent_fan_zhongyan.webp"
+    },
+    "special_talent_guan_yu": {
+      "thumb": "thumbs/special_talent_guan_yu.webp",
+      "headshot": "headshots/special_talent_guan_yu.webp",
+      "full": "portraits/special_talent_guan_yu.webp"
+    },
+    "special_talent_guo_ziyi": {
+      "thumb": "thumbs/special_talent_guo_ziyi.webp",
+      "headshot": "headshots/special_talent_guo_ziyi.webp",
+      "full": "portraits/special_talent_guo_ziyi.webp"
+    },
+    "special_talent_han_xin": {
+      "thumb": "thumbs/special_talent_han_xin.webp",
+      "headshot": "headshots/special_talent_han_xin.webp",
+      "full": "portraits/special_talent_han_xin.webp"
+    },
+    "special_talent_huo_qubing": {
+      "thumb": "thumbs/special_talent_huo_qubing.webp",
+      "headshot": "headshots/special_talent_huo_qubing.webp",
+      "full": "portraits/special_talent_huo_qubing.webp"
+    },
+    "special_talent_li_jing": {
+      "thumb": "thumbs/special_talent_li_jing.webp",
+      "headshot": "headshots/special_talent_li_jing.webp",
+      "full": "portraits/special_talent_li_jing.webp"
+    },
+    "special_talent_lu_bu": {
+      "thumb": "thumbs/special_talent_lu_bu.webp",
+      "headshot": "headshots/special_talent_lu_bu.webp",
+      "full": "portraits/special_talent_lu_bu.webp"
+    },
+    "special_talent_qi_jiguang": {
+      "thumb": "thumbs/special_talent_qi_jiguang.webp",
+      "headshot": "headshots/special_talent_qi_jiguang.webp",
+      "full": "portraits/special_talent_qi_jiguang.webp"
+    },
+    "special_talent_sun_wu": {
+      "thumb": "thumbs/special_talent_sun_wu.webp",
+      "headshot": "headshots/special_talent_sun_wu.webp",
+      "full": "portraits/special_talent_sun_wu.webp"
+    },
+    "special_talent_wang_an_shi": {
+      "thumb": "thumbs/special_talent_wang_an_shi.webp",
+      "headshot": "headshots/special_talent_wang_an_shi.webp",
+      "full": "portraits/special_talent_wang_an_shi.webp"
+    },
+    "special_talent_wei_qing": {
+      "thumb": "thumbs/special_talent_wei_qing.webp",
+      "headshot": "headshots/special_talent_wei_qing.webp",
+      "full": "portraits/special_talent_wei_qing.webp"
+    },
+    "special_talent_wei_zheng": {
+      "thumb": "thumbs/special_talent_wei_zheng.webp",
+      "headshot": "headshots/special_talent_wei_zheng.webp",
+      "full": "portraits/special_talent_wei_zheng.webp"
+    },
+    "special_talent_wu_qi": {
+      "thumb": "thumbs/special_talent_wu_qi.webp",
+      "headshot": "headshots/special_talent_wu_qi.webp",
+      "full": "portraits/special_talent_wu_qi.webp"
+    },
+    "special_talent_xiang_yu": {
+      "thumb": "thumbs/special_talent_xiang_yu.webp",
+      "headshot": "headshots/special_talent_xiang_yu.webp",
+      "full": "portraits/special_talent_xiang_yu.webp"
+    },
+    "special_talent_xiao_he": {
+      "thumb": "thumbs/special_talent_xiao_he.webp",
+      "headshot": "headshots/special_talent_xiao_he.webp",
+      "full": "portraits/special_talent_xiao_he.webp"
+    },
+    "special_talent_xu_da": {
+      "thumb": "thumbs/special_talent_xu_da.webp",
+      "headshot": "headshots/special_talent_xu_da.webp",
+      "full": "portraits/special_talent_xu_da.webp"
+    },
+    "special_talent_yue_fei": {
+      "thumb": "thumbs/special_talent_yue_fei.webp",
+      "headshot": "headshots/special_talent_yue_fei.webp",
+      "full": "portraits/special_talent_yue_fei.webp"
+    },
+    "special_talent_zhang_fei": {
+      "thumb": "thumbs/special_talent_zhang_fei.webp",
+      "headshot": "headshots/special_talent_zhang_fei.webp",
+      "full": "portraits/special_talent_zhang_fei.webp"
+    },
+    "special_talent_zhang_liang": {
+      "thumb": "thumbs/special_talent_zhang_liang.webp",
+      "headshot": "headshots/special_talent_zhang_liang.webp",
+      "full": "portraits/special_talent_zhang_liang.webp"
+    },
+    "special_talent_zhao_yun": {
+      "thumb": "thumbs/special_talent_zhao_yun.webp",
+      "headshot": "headshots/special_talent_zhao_yun.webp",
+      "full": "portraits/special_talent_zhao_yun.webp"
+    },
+    "special_talent_zhou_yu": {
+      "thumb": "thumbs/special_talent_zhou_yu.webp",
+      "headshot": "headshots/special_talent_zhou_yu.webp",
+      "full": "portraits/special_talent_zhou_yu.webp"
+    },
+    "special_talent_zhuge_liang": {
+      "thumb": "thumbs/special_talent_zhuge_liang.webp",
+      "headshot": "headshots/special_talent_zhuge_liang.webp",
+      "full": "portraits/special_talent_zhuge_liang.webp"
+    }
+  }
+}

@@ -1,0 +1,337 @@
+      const PREFERENCES_KEY = 'qing_player_preferences_v1';
+      const DEFAULT_PREFERENCES = Object.freeze({
+          theme:'paper', textScale:100, layout:'auto', motion:'system',
+          muted:true, music:true, effects:true, musicVolume:30, effectsVolume:45,
+          report:'popup', school:'popup', rescueGroups:{}, rescuePeople:{}
+      });
+      const RESCUE_GROUPS = {royal:'皇室子女',consort:'妃嬪',retired:'退休官員'};
+      const noticeMode = value => value==='tasks'?'tasks':'popup';
+      const preferenceVolume = (value,fallback) => typeof value==='number'&&Number.isFinite(value)
+          ?Math.max(0,Math.min(100,Math.round(value))):fallback;
+      const normalizePreferences = value => {
+          const input=value&&typeof value==='object'?value:{};
+          return {
+              theme:['paper','dark','system'].includes(input.theme)?input.theme:'paper',
+              textScale:[100,115,130].includes(input.textScale)?input.textScale:100,
+              layout:input.layout==='single'?'single':'auto', motion:input.motion==='reduced'?'reduced':'system',
+              muted:input.muted!==false, music:input.music!==false, effects:input.effects!==false,
+              musicVolume:preferenceVolume(input.musicVolume,30),effectsVolume:preferenceVolume(input.effectsVolume,45),
+              report:noticeMode(input.report),school:noticeMode(input.school),
+              rescueGroups:Object.fromEntries(Object.keys(RESCUE_GROUPS).map(kind=>[kind,noticeMode(input.rescueGroups?.[kind])])),
+              rescuePeople:Object.fromEntries(Object.entries(input.rescuePeople||{}).filter(([key,mode])=>
+                  key.length<400&&(mode==='popup'||mode==='tasks')))
+          };
+      };
+      const readPlayerPreferences = () => {
+          try { return normalizePreferences(JSON.parse(localStorage.getItem(PREFERENCES_KEY)||'null')); }
+          catch (error) { return normalizePreferences(null); }
+      };
+      const rescuePersonKey = (state,kind,id) => JSON.stringify([cloudDynastyId(state),kind,String(id)]);
+      const rescueCandidateKey = (state,candidate) => {
+          const id=String(candidate.personId);
+          if(candidate.noticePersonId)return rescuePersonKey(state,candidate.kind,candidate.noticePersonId);
+          if(candidate.kind==='royal'){
+              const child=(state.childrenList||[]).find(person=>String(person.id)===id||String(person.royalId)===id);
+              if(child)return rescuePersonKey(state,'royal',royalIdOf(child,state));
+          }
+          if(candidate.kind==='consort'){
+              const consort=(state.consorts||[]).find(person=>String(person.id)===id||String(person.royalConsortId)===id);
+              if(consort)return rescuePersonKey(state,'consort',royalConsortIdOf(consort,rulerIdOf(state)));
+          }
+          return rescuePersonKey(state,candidate.kind,id);
+      };
+      const rescueNeedsPopup = (state,candidate,preferences) =>
+          candidate.kind==='emperor'||(preferences.rescuePeople[rescueCandidateKey(state,candidate)]||
+              preferences.rescueGroups[candidate.kind])!=='tasks';
+      const rescuePreferenceRoster = state => [
+          ...(state.childrenList||[]).filter(person=>person.alive!==false&&!person.expelled).map(person=>
+              ({kind:'royal',name:person.name,id:royalIdOf(person,state)})),
+          ...(state.consorts||[]).filter(person=>person.alive!==false).map(person=>
+              ({kind:'consort',name:person.name,id:royalConsortIdOf(person,rulerIdOf(state))})),
+          ...(state.retiredMinisters||[]).filter(person=>person.alive!==false).map(person=>
+              ({kind:'retired',name:person.name,id:person.id}))
+      ].map(person=>({...person,key:rescuePersonKey(state,person.kind,person.id)}));
+
+      const PALACE_AUDIO_BASE=String(globalThis.QING_AUDIO_ASSET_BASE || "https://dennischu0116-boop.github.io/dachikingdom/assets/audio/").replace(/\/?$/, "/");
+      const PALACE_AUDIO_REVISION='v1.5.4';
+      const palaceAudioUrl=asset=>`${PALACE_AUDIO_BASE}${asset}?v=${encodeURIComponent(PALACE_AUDIO_REVISION)}`;
+      const PALACE_MUSIC=Object.freeze({
+          title:'music/title-gorgeous-entrance.mp3',
+          court:'music/court-contemplation.mp3',
+          war:'music/war-dragon-dance-loop.mp3'
+      });
+      // 各錄音的原始平均響度差距很大；以開始畫面配樂為基準校準，避免切到戰事時突然變大聲。
+      const PALACE_MUSIC_GAINS=Object.freeze({title:1,court:.74,war:.53});
+      const PALACE_CUES=Object.freeze({
+          button:'sfx/button-palace-knock.wav',
+          enthrone:'sfx/enthrone-succession.mp3',succession:'sfx/enthrone-succession.mp3',
+          recruit:'sfx/recruit-success.mp3',report:'sfx/annual-report.mp3',win:'sfx/victory.mp3',
+          loss:'sfx/loss-failure.mp3',draw:'sfx/draw.mp3',mixed:'sfx/mixed.mp3',
+          eventSuccess:'sfx/recruit-success.mp3',eventFailure:'sfx/loss-failure.mp3'
+      });
+      // 長提示音在預設設定下統一到約 -31 LUFS，按鈕仍維持短促、較低的觸感音量。
+      const PALACE_CUE_GAINS=Object.freeze({
+          button:.55,enthrone:.34,succession:.34,recruit:.42,report:.49,win:.43,
+          loss:.40,draw:.39,mixed:.41,eventSuccess:.42,eventFailure:.40
+      });
+      const PALACE_CUE_ATTACK_MS=100;
+      const PALACE_MUSIC_DUCK_GAIN=.45;
+      const PALACE_MUSIC_RESTORE_MS=300;
+      const eventOutcomeCue = success => typeof success==='boolean'?(success?'eventSuccess':'eventFailure'):null;
+      const defenseOutcomeCue = outcomes => {
+          const victory=outcomes.includes('win'), defeat=outcomes.includes('loss');
+          return victory&&defeat?'mixed':victory?'win':defeat?'loss':'draw';
+      };
+      const createPalaceAudio = AudioClass => {
+          let visible=true,preferences=DEFAULT_PREFERENCES,scene='title',unlocked=false,track=null;
+          let activeCue=null,activeCueName=null,activeCueGain=1,lastButtonPlayedAt=-Infinity;
+          const musicTracks=new Set(),preloadedCues=new Map(),fadeTimers=new Map();
+          const makeAudio=(asset,loop=false)=>{
+              const audio=new AudioClass(palaceAudioUrl(asset));
+              if(!audio.src)audio.src=palaceAudioUrl(asset);
+              audio.preload='auto';audio.loop=loop;audio.playsInline=true;audio.crossOrigin='anonymous';
+              return audio;
+          };
+          const clearFade=audio=>{
+              const id=fadeTimers.get(audio);
+              if(id!==undefined){clearInterval(id);fadeTimers.delete(audio);}
+          };
+          const fade=(audio,target,duration=800,onDone)=>{
+              if(!audio)return;
+              clearFade(audio);
+              const from=Number(audio.volume)||0,to=Math.max(0,Math.min(1,target)),steps=Math.max(1,Math.round(duration/40));
+              if(!duration){audio.volume=to;onDone?.();return;}
+              let step=0;
+              const id=setInterval(()=>{
+                  step+=1;audio.volume=from+(to-from)*(step/steps);
+                  if(step>=steps){clearFade(audio);audio.volume=to;onDone?.();}
+              },Math.max(25,Math.round(duration/steps)));
+              fadeTimers.set(audio,id);
+          };
+          const safePlay=audio=>{
+              try{
+                  const result=audio.play();
+                  return result&&typeof result.then==='function'?result.then(()=>true).catch(()=>false):Promise.resolve(true);
+              }catch(error){return Promise.resolve(false);}
+          };
+          const stopCue=(restoreMusic=true)=>{
+              if(!activeCue)return;
+              const cue=activeCue;activeCue=null;activeCueName=null;activeCueGain=1;
+              cue.onended=null;cue.onerror=null;clearFade(cue);cue.pause();try{cue.currentTime=0;}catch(error){}
+              if(restoreMusic&&track?.audio)fade(track.audio,musicVolume(),PALACE_MUSIC_RESTORE_MS);
+          };
+          const preloadCue=asset=>{
+              if(preloadedCues.has(asset))return preloadedCues.get(asset);
+              const audio=makeAudio(asset);preloadedCues.set(asset,audio);audio.load?.();return audio;
+          };
+          const preloadCues=()=>{
+              [...new Set(Object.values(PALACE_CUES))].forEach(preloadCue);
+          };
+          const musicVolume=()=>preferences.muted||!preferences.music?0:
+              (preferences.musicVolume/100)*(PALACE_MUSIC_GAINS[scene]??1);
+          const musicTarget=()=>musicVolume()*(activeCueName&&activeCueName!=='button'?PALACE_MUSIC_DUCK_GAIN:1);
+          const syncTrack=()=>{
+              if(!unlocked||!visible||preferences.muted||!preferences.music||!preferences.musicVolume){
+                  musicTracks.forEach(audio=>audio.pause());return Promise.resolve(false);
+              }
+              const target=musicTarget();
+              if(track?.scene===scene){
+                  fade(track.audio,target,160);return safePlay(track.audio);
+              }
+              const outgoing=track?.audio||null,audio=makeAudio(PALACE_MUSIC[scene],true);
+              audio.volume=0;track={scene,audio};musicTracks.add(audio);
+              if(outgoing)fade(outgoing,0,800,()=>{
+                  outgoing.pause();musicTracks.delete(outgoing);try{outgoing.currentTime=0;}catch(error){}
+              });
+              const started=safePlay(audio);fade(audio,target,800);return started;
+          };
+          const update=(next,nextScene,isVisible)=>{
+              preferences=next;scene=PALACE_MUSIC[nextScene]?nextScene:'court';visible=isVisible;
+              if(!visible||next.muted||!next.effects||!next.effectsVolume)stopCue();
+              else if(activeCue)activeCue.volume=(next.effectsVolume/100)*activeCueGain;
+              if(!visible||next.muted){musicTracks.forEach(audio=>audio.pause());return;}
+              if(unlocked){preloadCues();syncTrack();}
+          };
+          return {
+              get running(){return unlocked;},
+              prepare:()=>preloadCue(PALACE_CUES.button),
+              resume:()=>{unlocked=true;preloadCues();return syncTrack();},
+              update,
+              play:name=>{
+                  const asset=PALACE_CUES[name];
+                  if(!asset||!unlocked||!visible||preferences.muted||!preferences.effects||!preferences.effectsVolume)return;
+                  const now=Date.now();
+                  if(name==='button'&&now-lastButtonPlayedAt<80)return;
+                  const template=preloadedCues.get(asset),cue=name==='button'?(template||preloadCue(asset)):
+                      (template?.cloneNode?template.cloneNode(true):makeAudio(asset));
+                  if(name==='button'&&typeof cue.readyState==='number'&&cue.readyState<3)return;
+                  if(name==='button')lastButtonPlayedAt=now;
+                  stopCue(false);
+                  activeCueGain=PALACE_CUE_GAINS[name]??.55;
+                  const targetVolume=(preferences.effectsVolume/100)*activeCueGain;
+                  cue.volume=name==='button'?targetVolume:0;cue.loop=false;activeCue=cue;activeCueName=name;
+                  if(track?.audio)fade(track.audio,musicTarget(),name==='button'?PALACE_MUSIC_RESTORE_MS:PALACE_CUE_ATTACK_MS);
+                  const cleanup=()=>{cue.onended=null;cue.onerror=null;clearFade(cue);cue.pause();if(activeCue===cue){activeCue=null;activeCueName=null;activeCueGain=1;if(track?.audio)fade(track.audio,musicVolume(),PALACE_MUSIC_RESTORE_MS);}};
+                  cue.onended=cleanup;cue.onerror=cleanup;
+                  safePlay(cue).then(started=>{if(!started)cleanup();else if(name!=='button')fade(cue,targetVolume,PALACE_CUE_ATTACK_MS);});
+              },
+              dispose:()=>{
+                  unlocked=false;stopCue();
+                  fadeTimers.forEach(id=>clearInterval(id));fadeTimers.clear();
+                  musicTracks.forEach(audio=>audio.pause());musicTracks.clear();track=null;
+                  preloadedCues.forEach(audio=>audio.pause());preloadedCues.clear();
+              }
+          };
+      };
+
+      const usePlayerPreferences = scene => {
+          const [preferences,setPreferences]=useState(readPlayerPreferences);
+          const [systemDark,setSystemDark]=useState(()=>!!window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+          const [systemReduced,setSystemReduced]=useState(()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+          const engine=useRef(null);
+          const latest=useRef({preferences,scene});
+          const reduceMotion=preferences.motion==='reduced'||systemReduced;
+          latest.current={preferences,scene};
+          const sync=()=>{
+              const current=latest.current;
+              engine.current?.update(current.preferences,current.scene,!document.hidden);
+          };
+          const ensureEngine=()=>{
+              const Audio=window.Audio;
+              if(!Audio)return null;
+              engine.current=engine.current||createPalaceAudio(Audio);
+              const current=latest.current;
+              engine.current.update(current.preferences,current.scene,!document.hidden);
+              return engine.current;
+          };
+          const prepare=()=>{
+              const current=latest.current;
+              if(current.preferences.muted||!current.preferences.effects||!current.preferences.effectsVolume)return;
+              try{ensureEngine()?.prepare();}catch(error){ /* 預載失敗時略過音效，不阻擋操作。 */ }
+          };
+          const unlock=()=>{
+              if(latest.current.preferences.muted||document.hidden)return;
+              try{
+                  const audio=ensureEngine();
+                  if(audio&&!audio.running)audio.resume().catch(()=>{});
+              }catch(error){ /* 受限的瀏覽器仍可使用遊戲。 */ }
+          };
+          const change=patch=>{
+              const next=normalizePreferences({...latest.current.preferences,...patch});
+              latest.current={...latest.current,preferences:next};
+              setPreferences(next);
+              if(next.muted)sync();else unlock();
+          };
+          useEffect(()=>{
+              try{localStorage.setItem(PREFERENCES_KEY,JSON.stringify(preferences));}catch(error){}
+              if(preferences.muted||!preferences.effects||!preferences.effectsVolume)sync();else prepare();
+          },[preferences,scene]);
+          useEffect(()=>{
+              const motion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+              const color=window.matchMedia?.('(prefers-color-scheme: dark)');
+              const motionChanged=event=>setSystemReduced(event.matches);
+              const colorChanged=event=>setSystemDark(event.matches);
+              const visibilityChanged=()=>{if(document.hidden)sync();else if(engine.current)unlock();};
+              const userGesture=()=>{if(!engine.current?.running)unlock();};
+              const enabledButton=event=>{
+                  const button=event.target?.closest?.('button');
+                  return !button||button.disabled||button.getAttribute('aria-disabled')==='true'?null:button;
+              };
+              const buttonPointerDown=event=>{
+                  if((typeof event.button==='number'&&event.button!==0)||!enabledButton(event))return;
+                  unlock();engine.current?.play('button');
+              };
+              const buttonClicked=event=>{
+                  if(event.detail!==0||!enabledButton(event))return;
+                  unlock();
+                  engine.current?.play('button');
+              };
+              motion?.addEventListener?.('change',motionChanged);
+              color?.addEventListener?.('change',colorChanged);
+              document.addEventListener('visibilitychange',visibilityChanged);
+              window.addEventListener('pointerdown',userGesture);
+              window.addEventListener('keydown',userGesture);
+              document.addEventListener('pointerdown',buttonPointerDown,true);
+              document.addEventListener('click',buttonClicked,true);
+              return ()=>{
+                  motion?.removeEventListener?.('change',motionChanged);
+                  color?.removeEventListener?.('change',colorChanged);
+                  document.removeEventListener('visibilitychange',visibilityChanged);
+                  window.removeEventListener('pointerdown',userGesture);
+                  window.removeEventListener('keydown',userGesture);
+                  document.removeEventListener('pointerdown',buttonPointerDown,true);
+                  document.removeEventListener('click',buttonClicked,true);
+                  engine.current?.dispose();engine.current=null;
+              };
+          },[]);
+          useLayoutEffect(()=>{
+              const root=document.documentElement;
+              root.dataset.palaceTheme=preferences.theme==='system'?(systemDark?'dark':'paper'):preferences.theme;
+              root.dataset.palaceLayout=preferences.layout;
+              root.dataset.palaceMotion=reduceMotion?'reduced':'system';
+              root.style.setProperty('--palace-text-scale',String(preferences.textScale/100));
+          },[preferences.theme,preferences.layout,preferences.textScale,reduceMotion,systemDark]);
+          return {preferences,change,reduceMotion,play:name=>engine.current?.play(name)};
+      };
+
+      const PreferenceSelect = ({label,value,options,onChange}) => (
+          <label className="flex items-center justify-between gap-2">
+              <span>{label}</span>
+              <select value={value} onChange={event=>onChange(event.target.value)} className="max-w-[62%] rounded border border-stone-300 bg-white p-2 text-stone-900">
+                  {options.map(([key,name])=><option key={key} value={key}>{name}</option>)}
+              </select>
+          </label>
+      );
+      const NOTICE_OPTIONS = [['popup','跳窗提醒'],['tasks','只列待辦']];
+      const PlayerPreferenceControls = ({preferences,setPreferences,gameState}) => {
+          const [nameQuery,setNameQuery]=useState('');
+          const [kindFilter,setKindFilter]=useState('all');
+          const query=nameQuery.trim();
+          const people=rescuePreferenceRoster(gameState).filter(person=>
+              (!query||person.name?.includes(query))&&(kindFilter==='all'||person.kind===kindFilter));
+          const setPerson=(key,value)=>{
+              const rescuePeople={...preferences.rescuePeople};
+              if(value==='default')delete rescuePeople[key];else rescuePeople[key]=value;
+              setPreferences({rescuePeople});
+          };
+          const notificationSelect=(key,label)=><PreferenceSelect key={key} label={label} value={preferences[key]}
+              options={[['popup','跳窗提醒'],['tasks','本年摘要']]} onChange={value=>setPreferences({[key]:value})} />;
+          return <section className="space-y-4 mb-4 text-sm">
+              <fieldset className="rounded-lg border border-stone-300 p-3 space-y-2">
+                  <legend className="font-bold px-2">顯示</legend>
+                  <PreferenceSelect label="外觀" value={preferences.theme} options={[[ 'paper','宣紙淺色'],['dark','宮廷深色'],['system','跟隨系統']]} onChange={theme=>setPreferences({theme})}/>
+                  <PreferenceSelect label="文字大小" value={preferences.textScale} options={[[100,'標準 100%'],[115,'放大 115%'],[130,'特大 130%']]} onChange={value=>setPreferences({textScale:Number(value)})}/>
+                  <PreferenceSelect label="朝堂版面" value={preferences.layout} options={[[ 'auto','自動排列'],['single','單欄閱讀']]} onChange={layout=>setPreferences({layout})}/>
+                  <PreferenceSelect label="動態效果" value={preferences.motion} options={[[ 'system','跟隨系統'],['reduced','減少動態效果']]} onChange={motion=>setPreferences({motion})}/>
+              </fieldset>
+              <fieldset className="rounded-lg border border-stone-300 p-3 space-y-2">
+                  <legend className="font-bold px-2">音訊</legend>
+                  <p className="text-xs text-stone-600">古典宮廷錄音配樂；開始畫面、朝堂與戰事會自動切換。素材來源與授權詳見更新說明。</p>
+                  <label className="flex gap-2 items-center"><input type="checkbox" checked={!preferences.muted} onChange={event=>setPreferences({muted:!event.target.checked})}/>開啟音訊</label>
+                  {[['music','背景音樂'],['effects','事件與按鈕音效']].map(([key,label])=><div key={key} className="space-y-1">
+                      <label className="flex gap-2 items-center"><input type="checkbox" checked={preferences[key]} onChange={event=>setPreferences({[key]:event.target.checked})}/>{label}</label>
+                      <label className="flex gap-2 items-center"><span>{label}音量 {preferences[key+'Volume']}%</span><input type="range" min="0" max="100" value={preferences[key+'Volume']} onChange={event=>setPreferences({[key+'Volume']:Number(event.target.value)})} className="min-w-0 flex-1"/></label>
+                  </div>)}
+              </fieldset>
+              <fieldset className="rounded-lg border border-stone-300 p-3 space-y-2">
+                  <legend className="font-bold px-2">年結通知</legend>
+                  {notificationSelect('report','年度財報')}{notificationSelect('school','皇嗣入學')}
+                  <div className="border-t border-stone-300 pt-2 font-bold">生死待決提醒</div>
+                  {Object.entries(RESCUE_GROUPS).map(([kind,label])=><PreferenceSelect key={kind} label={label} value={noticeMode(preferences.rescueGroups[kind])}
+                      options={NOTICE_OPTIONS} onChange={value=>setPreferences({rescueGroups:{...preferences.rescueGroups,[kind]:value}})} />)}
+                  <p>皇帝瀕死必定提醒。只列待辦者仍可救治，須裁定後才能進入下一年。</p>
+                  {gameState.gameId&&<>
+                      <PreferenceSelect label="人物身分" value={kindFilter} options={[[ 'all','所有身分'],...Object.entries(RESCUE_GROUPS)]} onChange={setKindFilter}/>
+                      <label className="block">搜尋人物
+                          <input type="search" value={nameQuery} onChange={event=>setNameQuery(event.target.value)} className="block w-full rounded border border-stone-300 bg-white p-2 text-stone-900" />
+                      </label>
+                      <div className="max-h-56 space-y-2 overflow-y-auto" aria-label="個人提醒設定">
+                          {people.length?people.map(person=><PreferenceSelect key={person.key} label={person.name+'・'+RESCUE_GROUPS[person.kind]}
+                              value={preferences.rescuePeople[person.key]||'default'} options={[[ 'default','依身分設定'],...NOTICE_OPTIONS]}
+                              onChange={value=>setPerson(person.key,value)} />):<p>沒有符合條件的人物。</p>}
+                      </div>
+                  </>}
+              </fieldset>
+              <button type="button" onClick={()=>setPreferences(DEFAULT_PREFERENCES)} className="rounded border border-stone-300 px-3 py-2 font-bold">恢復預設偏好</button>
+          </section>;
+      };

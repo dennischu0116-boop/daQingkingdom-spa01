@@ -1,0 +1,72 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function googleUser() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /saves/{slotId} {
+        allow read: if googleUser() && request.auth.uid == userId;
+        allow create: if googleUser()
+          && request.auth.uid == userId
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.slot >= 1
+          && request.resource.data.slot <= 5
+          && request.resource.data.revision == 1;
+        allow update: if googleUser()
+          && request.auth.uid == userId
+          && resource.data.ownerUid == userId
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.slot == resource.data.slot
+          && request.resource.data.slotIdentity == resource.data.slotIdentity
+          && request.resource.data.revision == resource.data.revision + 1;
+        allow delete: if googleUser() && request.auth.uid == userId;
+      }
+    }
+
+    match /leaderboards/{recordId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.gameId is string
+        && request.resource.data.gameId.size() <= 90
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 30
+        && request.resource.data.avatarValue is string
+        && request.resource.data.avatarValue.size() <= 18000;
+      allow update: if signedIn()
+        && resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorUid == resource.data.authorUid
+        && request.resource.data.gameId == resource.data.gameId
+        && request.resource.data.gameMode == resource.data.gameMode
+        && request.resource.data.campaignRulesVersion == resource.data.campaignRulesVersion
+        && request.resource.data.specialConsortRulesVersion == resource.data.specialConsortRulesVersion
+        && request.resource.data.avatarValue.size() <= 18000;
+      allow delete: if isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if isAdmin() || resource.data.status == 'published';
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow write: if false;
+    }
+  }
+}

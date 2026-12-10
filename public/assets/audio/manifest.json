@@ -1,0 +1,18 @@
+{
+  "version": "v1.5.4",
+  "status": "PRODUCTION",
+  "totalBytes": 4162213,
+  "files": {
+    "title": {"path": "music/title-gorgeous-entrance.mp3", "bytes": 940961, "durationSeconds": 58.776, "sha256": "8887ff55d731961681a17df5e0932fd4ff537ae1d466ea6d2acee37c997f2dd8", "source": "HKMM-3022"},
+    "court": {"path": "music/court-contemplation.mp3", "bytes": 1470412, "durationSeconds": 91.848, "sha256": "65c43a6277eff563df578c0a8319a34a2c5bd9eb35aaac69ea08df207a9f00f4", "source": "HKMM-3005-1"},
+    "war": {"path": "music/war-dragon-dance-loop.mp3", "bytes": 1098284, "durationSeconds": 68.616, "sha256": "64acc3600edd458c2faa1284b92a9b67f3cf927fb62f43ae624a5d0d859c1063", "source": "BITEME-DRAGON-DANCE"},
+    "enthroneSuccession": {"path": "sfx/enthrone-succession.mp3", "bytes": 96929, "durationSeconds": 6.024, "sha256": "d9ee0eef398d7d5d503ea2bed8c8b2976acc12264a27a6df51c7e7cba319fce5", "source": "HKMM-3022"},
+    "recruitSuccess": {"path": "sfx/recruit-success.mp3", "bytes": 73121, "durationSeconds": 4.536, "sha256": "56440709169b7874ad033d5d62cab3afe1140902ad027cdc31b6eba748b3cb10", "source": "HKMM-3023"},
+    "annualReport": {"path": "sfx/annual-report.mp3", "bytes": 65057, "durationSeconds": 4.032, "sha256": "8290955e9642bf7458450c2aa44c91b9e44705f73a80bc3d2652e85911f07084", "source": "HKMM-3024"},
+    "victory": {"path": "sfx/victory.mp3", "bytes": 96929, "durationSeconds": 6.024, "sha256": "44c15b955adba8e40aad097e00633aab0cdd1103a0ef55862cb6c5385aaa949d", "source": "HKMM-3023"},
+    "lossFailure": {"path": "sfx/loss-failure.mp3", "bytes": 96942, "durationSeconds": 6.024, "sha256": "f6519d1bb0b13e7b84632641f7458c048449dd08ff3eac619cdd762b64676bf5", "source": "HKMM-2040"},
+    "draw": {"path": "sfx/draw.mp3", "bytes": 81187, "durationSeconds": 5.04, "sha256": "f46b8e1c0896a64a6c7db16a30f3e3a1a6409b81e941a525179a50ebf03cb2cc", "source": "HKMM-2049"},
+    "mixed": {"path": "sfx/mixed.mp3", "bytes": 125729, "durationSeconds": 7.824, "sha256": "29a86899948a01f62e7afd13045a6de27e3f8723f068fbce12a960bc8520a154", "source": "HKMM-3023+2040"},
+    "button": {"path": "sfx/button-palace-knock.wav", "bytes": 16662, "durationSeconds": 0.188, "sha256": "258bbbf596766115530c6221814765bab45e9b235e28f48662bfab4247ecdd3c", "source": "QING-ORIGINAL-SYNTH"}
+  }
+}

@@ -1,0 +1,495 @@
+      // v1.6.0 上朝政務：年度奏摺、分類選擇及跨年緊急危機。
+      // 存檔只保存 ID、參數與處理狀態；所有函式都由事件 ID 在載入後重建。
+      const COURT_CATEGORY_ORDER=['finance','military','livelihood','governance','talent','diplomacy'];
+      const RETIRED_COURT_EVENT_IDS=new Set(['F02','D02']);
+      const COURT_CATEGORIES={
+        finance:{label:'財政政務',icon:'💰',tone:'amber',benefit:'國庫與民心',count:random=>courtWeightedCount([1,2,3],[25,50,25],random)},
+        military:{label:'軍事政務',icon:'⚔️',tone:'red',benefit:'軍力與軍心',count:random=>courtRandomInt(2,4,random)},
+        livelihood:{label:'民生政務',icon:'🌾',tone:'emerald',benefit:'民心與人口',count:random=>courtRandomInt(2,4,random)},
+        governance:{label:'吏治政務',icon:'⚖️',tone:'blue',benefit:'忠誠與廉政',count:random=>courtRandomInt(1,3,random)},
+        talent:{label:'人才與科技',icon:'📚',tone:'violet',benefit:'官員、帝王與科技',count:random=>courtRandomInt(1,3,random)},
+        tribute:{label:'特殊進獻',icon:'🎁',tone:'pink',benefit:'寶物與特殊收益',count:random=>courtWeightedCount([0,1,2],[20,60,20],random)},
+        diplomacy:{label:'外交政務',icon:'🤝',tone:'sky',benefit:'指定外國改善邦交',count:random=>courtRandomInt(1,2,random)}
+      };
+      const courtRandomInt=(min,max,random=Math.random)=>Math.floor(random()*(max-min+1))+min;
+      const courtWeightedCount=(values,weights,random=Math.random)=>{
+        let roll=random()*weights.reduce((sum,n)=>sum+n,0);
+        for(let i=0;i<values.length;i++){roll-=weights[i];if(roll<0)return values[i];}
+        return values[values.length-1];
+      };
+      const courtOption=(label,effect,config={})=>({label,effect,...config});
+      const courtCheck=(label,stat,base,success,failure,config={})=>courtOption(label,null,{stat,base,success,failure,...config});
+      const courtEvent=(id,category,title,description,weight,options,config={})=>({id,category,title,description,weight,options,...config});
+      const fx=(treasury=0,stability=0,army=0,extra={})=>({treasury,stability,army,...extra});
+      const diplomacyCourtEvent=(id,title,success,paidCost,paidGain,lowCost=0,lowGain=2)=>
+        courtEvent(id,'diplomacy',title,'外邦使節呈請往來，請皇上指定尚未征服的國家，裁定如何回覆。',10,[
+          courtCheck('親自主持交涉','civil',55,{relation:success+2},{relation:3}),
+          courtOption('厚加禮遇',{relation:paidGain+2},{cost:paidCost}),
+          courtOption(lowCost?'從簡接待':'依禮接見',{relation:lowGain+1},{cost:lowCost})]);
+      const dynSilver=(base,rate,stat=null)=>({dynamicSilver:{base,rate,stat}});
+      const dynArmy=(base,rate)=>({dynamicArmy:{base,rate}});
+      const COURT_EVENTS=[
+        courtEvent('F01','finance','海貿豐收','市舶司呈上本年海貿結算帳冊，請朝廷核收尚未入庫的商稅餘款。',12,[courtCheck('核查帳冊、收取餘款','civil',55,{...fx(0,2),...dynSilver(450,.005,'civil')},dynSilver(80,.0005)),courtOption('嘉勉負責海貿的官員',fx(0,0,0,{loyaltyAll:4}))]),
+        courtEvent('F02','finance','遠方使臣進貢','遠方使臣攜帶金銀與方物入京致賀，不涉及特定邦交國家或條約。',12,[courtCheck('接見使臣、核收貢禮','civil',60,{...fx(0,4),...dynSilver(350,.004,'civil'),itemChance:.2,itemPool:['imperial_silk','imperial_gold','jade_ruyi']},{...fx(0,-2),...dynSilver(50,.0004)}),courtOption('依禮接見、婉拒厚禮',fx(0,3))]),
+        courtEvent('F03','finance','商旅繳納通關餘款','遠方商旅完成交易，地方官員呈報待核收的通關費用。',10,[courtCheck('派員核收通關餘款','civil',60,{...fx(0,4),...dynSilver(250,.003,'civil')},{...fx(0,-2),...dynSilver(30,.0003)}),courtOption('命官兵護送商旅、演練巡防',fx(0,0,5))]),
+        courtEvent('F04','finance','地方士紳捐獻財帛','地方士紳主動捐獻財帛，希望部分用於百姓救濟。',10,[courtCheck('統籌捐獻財物','civil',50,{...fx(0,8),...dynSilver(150,.002,'civil')},fx(0,-5,0,{loyaltyAll:-1})),courtOption('朝廷另撥銀兩補助救濟',fx(-150,3),{cost:150})]),
+        courtEvent('F05','finance','軍械餘料折銀','兵部整理製造軍械的餘料，可鑑別後出售。',10,[courtCheck('鑑別餘料、妥善出售','military',55,{...fx(0,2),...dynSilver(150,.0015,'military')},fx(-200,-3)),courtOption('另購材料補充軍備',fx(-500,2,10),{cost:500})]),
+        courtEvent('F06','finance','戶部清查歷年欠稅','戶部呈報尚待核收的歷年賦稅餘款，供朝廷一次性追繳。',10,[courtCheck('徹查積欠賦稅','civil',55,dynSilver(300,.0035,'civil'),fx(0,-3)),courtOption('減免本批欠稅',fx(0,5))]),
+        courtEvent('F07','finance','京城商會獻銀','京城商賈共同籌措銀兩致賀，不附帶特殊經商待遇。',10,[courtCheck('接見商賈、核收捐銀','civil',60,{...fx(0,1),...dynSilver(250,.003,'civil')},fx(50,-2)),courtOption('婉拒捐銀、嘉勉商賈',fx(0,3))]),
+        courtEvent('F08','finance','官營礦場呈交餘料','地方呈報一批已開採礦石，請朝廷鑑別後一次性出售，不新增礦脈。',6,[courtCheck('鑑別礦石並出售','civil',50,dynSilver(500,.006,'civil'),fx(),{cost:200}),courtOption('命地方自行處置',fx())]),
+        courtEvent('F09','finance','官倉存糧充裕','地方呈報一批可出售或分發的剩餘糧食。',12,[courtCheck('出售多餘存糧','civil',60,{...fx(0,1),...dynSilver(200,.0025,'civil')},fx(40)),courtOption('將存糧發放百姓',fx(0,6))]),
+        courtEvent('F10','finance','查獲走私商船','巡防官兵已查獲一批走私貨物，請朝廷決定如何處置。',8,[courtCheck('查緝走私集團','military',55,{...fx(0,2),...dynSilver(400,.0045,'military')},fx(0,-2,-10)),courtOption('沒收現有走私貨物',{...fx(),...dynSilver(100,.001)})]),
+
+        courtEvent('M01','military','邊軍聯合操演','邊軍請朝廷派教官協助聯合操演，不涉及敵國入侵。',12,[courtCheck('親自制定操演方略','military',55,{...fx(0,3),...dynArmy(35,.015)},fx(0,-4,-20)),courtOption('撥款委派教官',fx(-300,0,20),{cost:300})]),
+        courtEvent('M02','military','水師請求操練','水師提督請求調集戰船聯合操練。',12,[courtCheck('批准水師操練','military',60,{...fx(0,2),...dynArmy(30,.01)},fx(0,0,-8)),courtOption('暫緩操練',fx())]),
+        courtEvent('M03','military','京營火器操演','京營希望透過操演熟悉軍械與隊伍協同。',10,[courtCheck('親自督導火器操演','military',55,{...fx(0,2),...dynArmy(15,.005)},fx(0,-3,-20)),courtOption('發放訓練補助',fx(-250,2,8),{cost:250}),courtOption('延後操演',fx())]),
+        courtEvent('M04','military','邊軍請補軍械','邊軍希望額外補充一批兵器及護具。',10,[courtCheck('挑選適用軍械','military',55,dynArmy(25,.008),fx(0,0,5),{cost:150}),courtOption('直接採購軍械',fx(-350,0,20),{cost:350}),courtOption('維持現有裝備',fx())]),
+        courtEvent('M05','military','軍中比武大會','將士請求舉辦比武，藉此選拔精銳、振奮軍心。',10,[courtCheck('親自主持比武','military',60,{...fx(0,2),...dynArmy(20,.006)},fx(0,0,5)),courtOption('賞賜優勝將士',fx(-200,0,15,{loyaltyWar:3}),{cost:200})]),
+        courtEvent('M06','military','北境牧場獻馬','地方呈上一批優良戰馬供朝廷挑選。',10,[courtCheck('挑選精銳戰馬','military',60,dynArmy(30,.008),fx(0,0,8)),courtOption('購置整批戰馬',fx(-400,0,35),{cost:400})]),
+        courtEvent('M07','military','軍械庫清查','兵部例行整理軍械庫，提議淘汰劣質軍械。',10,[courtCheck('淘汰劣質軍械','military',55,dynArmy(25,.007),fx(0,0,-10)),courtOption('採購新式軍械',fx(-350,0,25),{cost:350})]),
+        courtEvent('M08','military','地方巡防演練','地方官兵希望進行巡防演練，增進守衛城鎮的能力。',8,[courtCheck('組織大型巡防演練','military',50,{...fx(0,6),...dynArmy(20,.005)},fx(0,-4,-15)),courtOption('撥款舉行小型演練',fx(-300,3,10),{cost:300}),courtOption('維持日常巡防',fx())]),
+        courtEvent('M09','military','老將指導軍中操練','退役老將願親自指導將士操練，產生一次性訓練收益。',10,[courtCheck('邀請老將指導全軍','military',55,dynArmy(40,.012),fx(0,0,-10)),courtOption('指導部分將士',fx(0,0,10))]),
+        courtEvent('M10','military','三軍聯合大閱兵','兵部提議舉辦閱兵，藉由實際操演檢閱戰力。',8,[courtCheck('親自統領閱兵','military',50,{...fx(0,3),...dynArmy(45,.015)},fx(0,-2,-10),{cost:200}),courtOption('小型閱兵',fx(-100,0,15),{cost:100}),courtOption('取消閱兵',fx())]),
+
+        courtEvent('P01','livelihood','地方貧戶請領冬衣','入冬前地方建議發放冬衣給貧戶，屬一般福利而非寒災。',10,[courtCheck('統籌冬衣發放','civil',55,fx(0,7),fx(0,1),{populationRange:[.005,.01],populationCost:[150,.08]}),courtOption('直接購置冬衣發放',fx(0,5),{populationCost:[300,.12]}),courtOption('暫不額外補助',fx())]),
+        courtEvent('P02','livelihood','京郊施粥濟貧','地方士紳籌辦施粥，希望朝廷協助增加救濟人數。',10,[courtCheck('統籌施粥','civil',55,fx(0,8),fx(0,1),{populationRange:[.005,.015],populationCost:[200,.06]}),courtOption('撥款增加救濟糧食',fx(0,6),{populationCost:[400,.10]}),courtOption('由地方自行籌辦',fx())]),
+        courtEvent('P03','livelihood','太醫義診百姓','太醫院醫官願前往民間義診及發放藥材。',10,[courtCheck('組織太醫義診','civil',55,fx(0,8),fx(0,2),{populationRange:[.003,.008],populationCost:[200,.10]}),courtOption('撥款購藥發放民間',fx(0,6),{populationCost:[400,.15]}),courtOption('命太醫維持日常職務',fx())]),
+        courtEvent('P04','livelihood','江南豐收慶賀','地方農戶呈報豐收並向朝廷致賀，邀請皇上嘉勉。',12,[courtCheck('頒詔嘉勉農戶','civil',60,fx(0,6),fx(0,1)),courtOption('撥款舉辦豐收慶典',fx(-150,5),{cost:150})]),
+        courtEvent('P05','livelihood','京城上元燈會','上元佳節，百姓希望朝廷舉辦燈會與民同樂。',10,[courtCheck('舉辦大型燈會','civil',60,fx(0,8),fx(0,1),{populationCost:[250,.02]}),courtOption('舉辦小型燈會',fx(0,4),{populationCost:[100,.01]}),courtOption('允許百姓自行慶祝',fx(0,1))]),
+        courtEvent('P06','livelihood','朝廷賞賜耕農','地方舉薦勤於耕作的農戶，建議發放賞銀。',10,[courtCheck('統籌發放賞銀','civil',55,fx(0,9),fx(0,1),{populationRange:[.003,.01],populationCost:[250,.10]}),courtOption('依名冊直接賞賜',fx(0,6),{populationCost:[450,.15]}),courtOption('頒詔口頭嘉勉',fx(0,1))]),
+        courtEvent('P07','livelihood','皇帝接見百姓代表','百姓代表進京陳述地方生活情況。',10,[courtCheck('親自接見、聆聽民意','civil',60,fx(0,7),fx(0,-2)),courtOption('賜銀慰問代表',fx(0,5),{populationCost:[200,.03]}),courtOption('命地方官代為接見',fx())]),
+        courtEvent('P08','livelihood','地方敬老慰問','地方建議發放糧食及生活物資慰問年長百姓。',8,[courtCheck('統籌敬老慰問','civil',55,fx(0,7),fx(0,-2),{populationRange:[.003,.008],populationCost:[200,.08]}),courtOption('直接發放慰問物資',fx(0,6),{populationCost:[400,.12]}),courtOption('暫不舉辦',fx())]),
+        courtEvent('P09','livelihood','境外流民請求安置','境外流民抵達國境，尚未列入國家人口。',10,[courtCheck('統籌安置流民','civil',50,fx(0,8,0,{populationShare:1}),fx(0,-3,0,{populationShare:.3}),{populationRange:[.002,.005],populationCost:[150,.20]}),courtOption('撥款救濟並逐步安置',fx(0,5,0,{populationShare:.7}),{populationCost:[300,.30]}),courtOption('不接納本批流民',fx(0,-4))]),
+        courtEvent('P10','livelihood','朝廷發放啟蒙書冊','印製普通書冊發給百姓子弟。',10,[courtCheck('組織印製及發放','civil',60,fx(0,7),fx(0,1),{populationCost:[100,.01]}),courtOption('撥款直接採購',fx(0,6),{populationCost:[200,.02]}),courtOption('嘉勉地方讀書風氣',fx(0,1))]),
+
+        courtEvent('O01','governance','御史死諫','御史呈上諫言，請朝廷查核貪腐問題。',15,[courtCheck('虛心納諫、徹查貪腐','civil',55,fx(0,5,0,{corruption:-.02,weiZheng:true}),fx(0,1)),courtOption('命吏部依例調查',fx(0,2)),courtOption('廷杖御史',fx(0,0,0,{loyaltyAll:-10}))]),
+        courtEvent('O02','governance','兵部尚書呈報軍功','兵部尚書呈上操練與功績紀錄，請皇上審閱嘉勉。',10,[courtCheck('親自審閱軍功','military',55,fx(0,2,0,{loyaltyTarget:8}),fx(0,-2,0,{loyaltyTarget:-8})),courtOption('賜宴慰勞尚書',fx(-300,0,0,{loyaltyTarget:4}),{cost:300}),courtOption('簡單閱覽奏報',fx())],{requires:'warMinister'}),
+        courtEvent('O03','governance','御史呈交帳冊疑點','御史例行核查發現帳冊疑點，提議進一步查核。',10,[courtCheck('派遣官員查核帳冊','civil',50,fx(0,5,0,{corruption:-.015}),fx(0,-3,0,{loyaltyAll:-1})),courtOption('命御史繼續監察',fx(0,1))]),
+        courtEvent('O04','governance','百官考績','吏部呈上例行考績，請皇上評定功過。',12,[courtCheck('公平考核百官','civil',60,fx(0,0,0,{loyaltyAll:4,corruption:-.005}),fx(0,0,0,{loyaltyAll:-2})),courtOption('依照吏部評定',fx(0,0,0,{loyaltyAll:1}))]),
+        courtEvent('O05','governance','皇帝賜宴百官','皇上可召集中央官員舉行宴會，慰勞一年辛勞。',8,[courtCheck('親自主持宴會','civil',50,fx(0,0,0,{loyaltyCentral:6}),fx(0,0,0,{loyaltyCentral:-2}),{cost:150}),courtOption('賜予簡單宴席',fx(-250,0,0,{loyaltyCentral:3}),{cost:250}),courtOption('不舉辦宴會',fx())]),
+        courtEvent('O06','governance','清官政績卓著','一名在任官員呈報治理成績，朝廷可公開嘉勉。',10,[courtCheck('公開表彰政績','civil',60,fx(0,3,0,{loyaltyTarget:12}),fx(0,0,0,{loyaltyTarget:3})),courtOption('賜予一次性賞銀',fx(-150,0,0,{loyaltyTarget:8}),{cost:150})],{requires:'minister'}),
+        courtEvent('O07','governance','老臣獻策治國','年滿55歲的在任老臣呈上治國奏疏。',8,[courtCheck('親自召見、商議治國方略','civil',55,fx(0,0,0,{loyaltyTarget:12,civil:1,corruption:-.005}),fx(0,0,0,{loyaltyTarget:2})),courtOption('賞賜老臣',fx(-200,0,0,{loyaltyTarget:8}),{cost:200}),courtOption('命吏部留存奏疏',fx())],{requires:'elder'}),
+        courtEvent('O08','governance','吏部呈報考核疑點','吏部整理考核紀錄時發現評定不一，提議一次性複核。',8,[courtCheck('親自監督重新審核','civil',50,fx(0,6,0,{corruption:-.01}),fx(0,-4,0,{loyaltyAll:-1})),courtOption('撥款派員複核',fx(-200,3),{cost:200})]),
+        courtEvent('O09','governance','百官年節慰勞','年節慰勞各級官員，不修改固定俸祿。',9,[courtCheck('親自召見、嘉勉百官','civil',55,fx(0,0,0,{loyaltyAll:5}),fx(0,0,0,{loyaltyAll:-3})),courtOption('發放一次性賞銀',fx(0,0,0,{loyaltyAll:4,dynamicCost:{base:300,rate:.002}}))]),
+        courtEvent('O10','governance','皇帝召見地方官員','地方官員述職，皇上可詢問施政並提醒廉潔奉公。',10,[courtCheck('親自詢問地方施政','civil',55,fx(0,4,0,{corruption:-.005}),fx(0,-2,0,{loyaltyAll:-2})),courtOption('下詔勉勵地方官員',fx(0,1))]),
+
+        courtEvent('T01','talent','吏部舉薦賢才','吏部舉薦熟讀經史的在野士人。',12,[courtCheck('破格提拔','civil',55,fx(0,2,0,{recruit:'excellentCivil'}),fx(0,-2),{cost:200}),courtOption('重金延攬',fx(-800,0,0,{recruit:'normalCivil'}),{cost:800}),courtOption('按例科考',fx(0,1))]),
+        courtEvent('T02','talent','工部匠人獻策','匠人提出技術構想，請朝廷資助驗證。',12,[courtCheck('撥款驗證構想','civil',55,fx(0,2,0,{tech:20}),fx(0,-1),{cost:250}),courtOption('聘請更多匠人協助研究',fx(-600,0,0,{tech:10}),{cost:600}),courtOption('命工部留存構想',fx())],{legacyOnly:true}),
+        courtEvent('T03','talent','民間武者求仕','民間武者進京求仕，朝廷可考驗或延攬。',10,[courtCheck('親自考驗武藝','military',55,fx(0,0,0,{recruit:'excellentMilitary'}),fx(),{cost:150}),courtOption('重金延攬入朝',fx(-600,0,0,{recruit:'normalMilitary'}),{cost:600}),courtOption('邀請指導士卒操練',fx(0,0,5))]),
+        courtEvent('T04','talent','隱世賢士下山','隱居賢士願與朝廷交流，可能接受延攬。',5,[courtCheck('親自禮聘','civil',50,fx(0,3,0,{recruit:'hermit'}),fx(0,0,0,{civil:1}),{cost:400}),courtOption('派使者請教治國之道',fx(0,0,0,{civil:1}))]),
+        courtEvent('T05','talent','國子監優秀生員','國子監呈報優秀生員，另有學官願指導現任官員。',12,[courtCheck('親自主持考核','civil',60,fx(0,0,0,{recruit:'student'}),fx(0,1),{cost:100}),courtOption('聘請學官指導在任官員',fx(-200,0,0,{ministerAptitudeN:[1,3]}),{cost:200}),courtOption('嘉勉國子監',fx(0,2))]),
+        courtEvent('T06','talent','翰林學士講經','翰林學士願為皇上講授經史及治國知識。',10,[courtCheck('親自聆聽講授','civil',60,fx(0,0,0,{civil:3}),fx(0,0,0,{civil:1})),courtOption('命百官共同研習',fx(0,0,0,{ministerCivilN:[3,2]}))]),
+        courtEvent('T07','talent','軍中名師授藝','軍中名師願傳授兵法與武藝。',10,[courtCheck('親自研習兵法','military',60,fx(0,0,0,{military:3}),fx(0,0,0,{military:1})),courtOption('命將領共同學習',fx(0,0,0,{ministerMilitaryN:[3,2]}))]),
+        courtEvent('T08','talent','地方改良農具','地方匠人提出農具研究構想，需朝廷資助驗證。',10,[courtCheck('支持農具研發','civil',60,fx(0,0,0,{tech:15,techGroup:'agriculture'}),fx(),{cost:150}),courtOption('嘉勉地方匠人',fx(0,4))],{legacyOnly:true}),
+        courtEvent('T09','talent','西域工匠來訪','西域工匠帶來工藝知識，願與工部交流。',9,[courtCheck('引進先進工藝','civil',50,fx(0,0,0,{tech:25,techGroup:'industry'}),fx(0,0,0,{tech:5,techGroup:'industry'}),{cost:300}),courtOption('允許民間自行交流',fx(0,2))],{legacyOnly:true}),
+        courtEvent('T10','talent','朝廷修纂典籍','朝廷整理治國及工藝知識，研究成果可協助現有科技。',10,[courtCheck('主持修纂典籍','civil',55,fx(0,0,0,{tech:15,civil:1}),fx(0,0,0,{civil:1}),{cost:200}),courtOption('命翰林院自行整理',fx(0,0,0,{ministerCivilN:[2,1]}))],{legacyOnly:true}),
+        courtEvent('T11','talent','工部革新獻策','工部呈上跨領域革新構想，請皇上選定一項已開放科技驗證。',12,[courtCheck('撥款驗證構想','civil',55,fx(0,2,0,{tech:15,techGroup:'general'}),fx(0,-1,0,{tech:5,techGroup:'general'}),{cost:200}),courtOption('暫緩推行',fx())]),
+        courtEvent('T12','talent','農工水利獻策','地方官與匠人呈上賑災、農政及建設方案，請皇上選定研究方向。',10,[courtCheck('支持民生建設研究','civil',60,fx(0,2,0,{tech:20,techGroup:'livelihood'}),fx(0,0,0,{tech:5,techGroup:'livelihood'}),{cost:200}),courtOption('暫緩推行',fx())]),
+        courtEvent('T13','talent','西域軍器工匠來訪','西域工匠帶來軍械與工藝知識，願與朝廷交流。',9,[courtCheck('引進軍事工藝','civil',50,fx(0,0,0,{tech:25,techGroup:'military'}),fx(0,0,0,{tech:5,techGroup:'military'}),{cost:300}),courtOption('暫緩推行',fx())]),
+        courtEvent('T14','talent','百官陳請改制','百官陳請整頓中樞、監察或考核制度，請皇上選定改制方向。',10,[courtCheck('頒旨研議改制','civil',55,fx(0,2,0,{tech:20,techGroup:'governance'}),fx(0,-1,0,{tech:5,techGroup:'governance'}),{cost:250}),courtOption('暫緩推行',fx())]),
+        courtEvent('T15','talent','學士獻上新學','學士整理新式教育與外務知識，請皇上選定推行方向。',10,[courtCheck('主持新學研議','civil',55,fx(0,0,0,{tech:20,techGroup:'education'}),fx(0,0,0,{tech:5,techGroup:'education'}),{cost:250}),courtOption('暫緩推行',fx())]),
+        courtEvent('T16','talent','經世濟民','戶部官員呈上稅制與漕運改革方案，請皇上選定一項財政科技。',10,[courtCheck('召集廷臣研議','civil',55,fx(0,2,0,{tech:20,techGroup:'finance'}),fx(0,-1,0,{tech:5,techGroup:'finance'}),{cost:250}),courtOption('暫緩推行',fx())]),
+
+        courtEvent('S01','tribute','藩邦進獻奇珍','遠方藩邦獻上珍奇異寶，不指定實際外交對象。',30,[courtOption('收下奇珍',fx(0,0,0,{itemWeighted:[['imperial_silk',40],['imperial_gold',30],['jade_ruyi',20],['night_pearl',10]]})),courtOption('折銀入庫',{...fx(),...dynSilver(100,.001)})]),
+        courtEvent('S02','tribute','翰林院進獻古籍','翰林院整理歷代藏書，呈上珍貴古籍。',9,[courtOption('收入皇家藏書',fx(0,0,0,{itemWeighted:[['primer',60],['art_of_war',30],['rule_classic',10]]})),courtOption('刊印古籍教化百姓',fx(0,3))]),
+        courtEvent('S03','tribute','太醫院獻藥','太醫院蒐羅藥材，請朝廷撥款備置御用藥品。',9,[courtOption('撥款備置藥材',fx(-350,0,0,{itemWeighted:[['ginseng',65],['century_ginseng',25],['palace_elixir',10]]}),{cost:350}),courtOption('發放藥材救濟百姓',fx(0,5))]),
+        courtEvent('S04','tribute','邊關將領獻兵書','邊關將領呈上歷代名將的兵法著作。',3,[courtOption('收下兵書',fx(0,0,0,{itemWeighted:[['art_of_war',80],['wumu_book',20]]})),courtOption('抄錄發放軍中並組織研習',fx(0,0,15))]),
+        courtEvent('S05','tribute','江南織造獻錦','江南織造呈上精美錦緞。',10,[courtOption('收入宮廷庫房',fx(0,0,0,{itemPool:['imperial_silk']})),courtOption('賞賜辛勞百官',fx(0,0,0,{loyaltyAll:3}))]),
+        courtEvent('S06','tribute','西域商旅獻寶','西域商旅攜帶玉石及金銀器物入京致賀。',10,[courtOption('收下西域寶物',fx(0,0,0,{itemWeighted:[['imperial_gold',50],['jade_ruyi',40],['night_pearl',10]]})),courtOption('婉拒寶物、嘉勉商旅',fx(0,3))]),
+        courtEvent('S07','tribute','深山採藥人獻參','採藥人呈上品質優良的人參。',8,[courtOption('賜銀收下人參',fx(-150,0,0,{itemWeighted:[['ginseng',85],['century_ginseng',15]]}),{cost:150}),courtOption('命太醫院救濟病患',fx(0,4))]),
+        courtEvent('S08','tribute','古寺進獻藏經','古寺整理藏經閣，呈上記載先賢智慧的典籍。',8,[courtOption('收下珍貴典籍',fx(0,0,0,{itemWeighted:[['primer',95],['rule_classic',5]]})),courtOption('親自研讀典籍',fx(0,0,0,{civil:1}))]),
+        courtEvent('S09','tribute','皇家庫房發現遺珍','內侍呈上舊庫中未登錄的前朝遺珍。',7,[courtOption('取出庫房遺珍',fx(0,0,0,{itemWeighted:[['imperial_gold',55],['jade_ruyi',35],['night_pearl',10]]})),courtOption('將寶物賞賜功臣',fx(0,0,0,{ministerLoyaltyN:[3,5]}))]),
+        courtEvent('S10','tribute','退役名將獻遺著','退役名將整理畢生所學，將兵法獻給朝廷。',6,[courtOption('收下兵法著作',fx(0,0,0,{itemWeighted:[['art_of_war',90],['wumu_book',10]]})),courtOption('親自請教兵法',fx(0,0,0,{military:2}))]),
+        diplomacyCourtEvent('D01','外邦使臣請求覲見',6,250,5,0,2),
+        diplomacyCourtEvent('D02','外邦使節獻上方物',7,400,7,150,3),
+        diplomacyCourtEvent('D03','朝廷舉辦外邦宴席',7,450,7,150,3),
+        diplomacyCourtEvent('D04','外邦商旅請求通商',6,250,5,0,2),
+        diplomacyCourtEvent('D05','外邦使臣呈請友好往來',7,350,6,0,3),
+        diplomacyCourtEvent('D06','皇帝頒賜外邦國書',8,500,8,200,4),
+        diplomacyCourtEvent('D07','外邦邊境發生誤會',6,300,5,0,2),
+        diplomacyCourtEvent('D08','外邦君主慶典邀請',7,450,7,150,3)
+      ];
+      const COURT_EVENT_MAP=Object.fromEntries(COURT_EVENTS.map(event=>[event.id,event]));
+
+      const COURT_DISASTERS=[
+        ['E01','黃河河段決堤','水患及河堤重建',18,55,.01,-3,'agriculture',.08,.02,-5,300,3,6,500,5,3],
+        ['E02','地方大旱','旱後缺水與農業復原',16,55,.005,-2,'agriculture',.12,.02,-4,250,3,5,450,5,3],
+        ['E03','地方蝗災肆虐','蝗災後糧食短缺',12,55,0,-2,'agriculture',.10,.01,-4,200,2,5,400,4,3],
+        ['E04','城鎮疫病蔓延','疫情尚未控制',10,50,.02,-4,'fiscal',.05,.05,-6,300,4,6,500,6,4],
+        ['E05','地方地龍翻身','地震災後重建',6,50,.03,-5,'fiscal',.06,.01,-5,400,4,7,700,7,4],
+        ['E06','寒冬暴雪成災','雪災後百姓救濟',8,60,.01,-2,'fiscal',.03,.015,-3,200,2,4,350,4,3],
+        ['E07','沿海風災','沿海災後重建',8,55,.01,-2,'commerce',.10,.005,-3,250,3,5,450,5,3],
+        ['E08','地方饑荒','地方糧食供應不足',8,50,.01,-4,'agriculture',.05,.04,-6,300,4,6,550,6,4],
+        ['E09','京城糧價騰貴','糧價危機尚未解除',8,60,0,-3,'none',0,0,-4,200,0,5,400,0,3],
+        ['E10','山洪土石崩塌','山洪災後救援',6,55,.015,-3,'fiscal',.03,.01,-3,200,3,5,400,5,3]
+      ].map(row=>({id:row[0],title:row[1],recoveryTitle:row[2],weight:row[3],base:row[4],initialPopulationRate:row[5],initialStability:row[6],incomeKind:row[7],incomeRate:row[8],annualPopulationRate:row[9],annualStability:row[10],checkBaseCost:row[11],checkPopulationCost:row[12],checkReward:row[13],directBaseCost:row[14],directPopulationCost:row[15],directReward:row[16]}));
+      const COURT_DISASTER_MAP=Object.fromEntries(COURT_DISASTERS.map(item=>[item.id,item]));
+
+      const courtWeightedPick=(items,random=Math.random)=>{
+        const total=items.reduce((sum,item)=>sum+(Number(item.weight)||1),0);let roll=random()*total;
+        for(const item of items){roll-=Number(item.weight)||1;if(roll<0)return item;}return items[items.length-1];
+      };
+      const courtAppointedMinisterIds=state=>new Set([
+        ...Object.values(state.centralOfficials||{}).filter(id=>id!=null).map(String),
+        ...(state.provinces||[]).flatMap(province=>(province.officials||[]).filter(id=>id!=null).map(String)),
+        ...['commanderId','viceId','strategistId'].map(key=>state.warSetup?.[key]).filter(id=>id!=null).map(String)
+      ]);
+      const courtAppointedMinisters=state=>{const ids=courtAppointedMinisterIds(state);return (state.ministers||[]).filter(m=>ids.has(String(m.id)));};
+      const courtDiplomacyTargets=state=>{
+        const diplomacy=normalizeEnemyDiplomacy(state.enemyDiplomacy);
+        return ENEMIES.filter((enemy,index)=>!warEnemyDefeated(state,enemy,index)&&diplomacy[enemy.id].relation<100&&
+          !(state.pendingBattleLines||[]).some(line=>(line.attackers||[]).some(attacker=>attacker.enemyId===enemy.id)));
+      };
+      const courtEventEligible=(event,state)=>{
+        if(event.category==='diplomacy')return courtDiplomacyTargets(state).length>0;
+        if(event.legacyOnly)return false;
+        if(event.requires==='warMinister')return !!state.centralOfficials?.warMinister;
+        if(event.requires==='minister')return courtAppointedMinisters(state).length>0;
+        if(event.requires==='elder')return courtAppointedMinisters(state).some(m=>Number(m.age)>=55);
+        return true;
+      };
+      const courtEffectHasAvailableBenefit=(effect,state)=>{
+        if(!effect)return false;
+        if(effect.tech&&!courtTechnologyOptions(state,effect.techGroup).length)return false;
+        if((effect.ministerCivilN||effect.ministerMilitaryN||effect.ministerAptitudeN||effect.ministerLoyaltyN)&&!courtAppointedMinisters(state).length)return false;
+        return !!(Number(effect.relation)>0||Number(effect.treasury)>0||Number(effect.stability)>0||Number(effect.army)>0||Number(effect.populationShare)>0||
+          Number(effect.loyaltyAll)>0||Number(effect.loyaltyCentral)>0||Number(effect.loyaltyTarget)>0||Number(effect.loyaltyWar)>0||
+          Number(effect.civil)>0||Number(effect.military)>0||Number(effect.corruption)<0||effect.dynamicSilver||effect.dynamicArmy||
+          effect.recruit||effect.tech||effect.itemPool||effect.itemWeighted||effect.ministerCivilN||effect.ministerMilitaryN||
+          effect.ministerAptitudeN||effect.ministerLoyaltyN);
+      };
+      const courtEventStillUseful=(event,state)=>event.options.some(option=>
+        courtEffectHasAvailableBenefit(option.effect||option.success,state));
+      const courtTargetFor=(event,state,random=Math.random)=>{
+        let list=[];
+        if(event.requires==='warMinister')list=(state.ministers||[]).filter(m=>String(m.id)===String(state.centralOfficials?.warMinister));
+        else if(event.requires==='elder')list=courtAppointedMinisters(state).filter(m=>Number(m.age)>=55);
+        else if(event.requires==='minister')list=courtAppointedMinisters(state);
+        return list.length?String(list[Math.floor(random()*list.length)].id):null;
+      };
+      const generateAnnualCourtEvents=(state,year=Number(state.dynastyYear||state.year)||1,random=Math.random,baselineRevenue=null)=>{
+        const pools={};
+        COURT_CATEGORY_ORDER.forEach(category=>{
+          let available=COURT_EVENTS.filter(event=>event.category===category&&!RETIRED_COURT_EVENT_IDS.has(event.id)&&courtEventEligible(event,state)&&courtEventStillUseful(event,state));
+          const count=Math.min(available.length,COURT_CATEGORIES[category].count(random));
+          const selected=[];
+          for(let index=0;index<count;index++){
+            const event=courtWeightedPick(available,random);available=available.filter(item=>item.id!==event.id);
+            const ratioConfig=event.options.find(option=>option.populationRange)?.populationRange;
+            const ratio=ratioConfig?ratioConfig[0]+random()*(ratioConfig[1]-ratioConfig[0]):null;
+            const randomTargetCount=Math.max(0,...event.options.flatMap(option=>[option.effect,option.success,option.failure]).filter(Boolean).map(effect=>Math.max(effect.ministerCivilN?.[0]||0,effect.ministerMilitaryN?.[0]||0,effect.ministerAptitudeN?.[0]||0,effect.ministerLoyaltyN?.[0]||0)));
+            const officialPool=[...courtAppointedMinisters(state)];
+            for(let i=officialPool.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[officialPool[i],officialPool[j]]=[officialPool[j],officialPool[i]];}
+            selected.push({instanceId:`court_${year}_${event.id}_${index}_${Math.floor(random()*1e9)}`,eventId:event.id,status:'hidden',
+              targetId:courtTargetFor(event,state,random),targetIds:officialPool.slice(0,randomTargetCount).map(m=>String(m.id)),targetEnemyId:null,techId:null,
+              affectedPopulationWan:ratio==null?null:roundPopulation((Number(state.population)||0)*ratio),energyPaid:false});
+          }
+          pools[category]=selected;
+        });
+        return {yearKey:year,baseline:{revenue:Math.max(0,Math.round(Number(baselineRevenue)||0)),army:Math.max(0,Math.round(Number(state.army)||0)),population:roundPopulation(state.population)},pools,pendingEvent:null};
+      };
+      const normalizeCourtAnnual=(raw,state,baselineRevenue=0)=>{
+        const year=Number(state.dynastyYear||state.year)||1;
+        if(!raw||Number(raw.yearKey)!==year||!raw.pools)return generateAnnualCourtEvents(state,year,Math.random,baselineRevenue);
+        const pools={};
+        COURT_CATEGORY_ORDER.forEach(category=>{pools[category]=(Array.isArray(raw.pools?.[category])?raw.pools[category]:[]).filter(item=>item&&COURT_EVENT_MAP[item.eventId]?.category===category&&(!RETIRED_COURT_EVENT_IDS.has(item.eventId)||item.status==='open')).map(item=>({...item,status:['hidden','open','resolved','abandoned'].includes(item.status)?item.status:'hidden'}));});
+        // 舊版已呈奏且付過體力的特殊進獻仍可處理；不再補出隱藏奏摺。
+        pools.tribute=(Array.isArray(raw.pools?.tribute)?raw.pools.tribute:[]).filter(item=>item&&COURT_EVENT_MAP[item.eventId]?.category==='tribute'&&item.status==='open').map(item=>({...item}));
+        const all=Object.values(pools).flat();
+        const pending=raw.pendingEvent&&all.some(item=>item.instanceId===raw.pendingEvent.instanceId&&item.status==='open')?raw.pendingEvent:null;
+        return {yearKey:year,baseline:{revenue:Math.max(0,Number(raw.baseline?.revenue)||0),army:Math.max(0,Number(raw.baseline?.army)||0),population:roundPopulation(raw.baseline?.population??state.population)},pools,pendingEvent:pending};
+      };
+      const courtCategoryCounts=(annual,category,state=null)=>{
+        const pool=annual?.pools?.[category]||[];
+        const visible=pool.filter(item=>item.status!=='hidden'||!state||courtEventStillUseful(COURT_EVENT_MAP[item.eventId],state));
+        return {remaining:visible.filter(item=>item.status==='hidden').length,total:visible.length};
+      };
+      const courtOpenNext=(state,category,energyCost)=>{
+        const annual=normalizeCourtAnnual(state.courtAnnual,state);
+        if(annual.pendingEvent)return {state,event:null,error:'尚有已呈上的奏摺待處理'};
+        const instance=(annual.pools[category]||[]).find(item=>item.status==='hidden'&&courtEventStillUseful(COURT_EVENT_MAP[item.eventId],state));
+        if(!instance)return {state,event:null,error:'本年度此類政務已全部處理或沒有可用奏摺'};
+        if(Number(state.energy)<energyCost)return {state,event:null,error:`體力不足，需要${energyCost}點體力`};
+        const pools={...annual.pools,[category]:annual.pools[category].map(item=>item.instanceId===instance.instanceId?{...item,status:'open',energyPaid:true}:item)};
+        const pending={instanceId:instance.instanceId,eventId:instance.eventId,category,openedAt:Date.now()};
+        return {state:{...state,energy:Math.max(0,Number(state.energy)-energyCost),courtAnnual:{...annual,pools,pendingEvent:pending}},event:{...instance,status:'open',energyPaid:true}};
+      };
+      const courtFindInstance=(annual,instanceId)=>Object.values(annual?.pools||{}).flat().find(item=>item.instanceId===instanceId)||null;
+      const courtSelectDiplomacyTarget=(state,instanceId,enemyId)=>{
+        const annual=normalizeCourtAnnual(state.courtAnnual,state),instance=courtFindInstance(annual,instanceId);
+        if(instance?.status!=='open'||COURT_EVENT_MAP[instance.eventId]?.category!=='diplomacy')return state;
+        const target=courtDiplomacyTargets(state).find(enemy=>enemy.id===enemyId);
+        const pools={...annual.pools,diplomacy:annual.pools.diplomacy.map(item=>item.instanceId===instanceId?{...item,targetEnemyId:target?.id||null}:item)};
+        return {...state,courtAnnual:{...annual,pools}};
+      };
+      const courtChance=(state,event)=>Math.min(95,Math.max(5,(Number(event.base)||50)+emperorPolicyBonus(state,event.stat)+courtSpecialChanceBonus(state)));
+      const courtTechnologyOptions=(state,group)=>{
+        const groups={
+          finance:['tax_reform','commercial_tax_reform','grain_transport'],
+          livelihood:['ever_normal_granary','waterworks','agricultural_reform','railway'],
+          military:['frontier_defense','military_farms','western_movement','new_army'],
+          governance:['inspection_system','grand_council','official_assessment'],
+          education:['imperial_exam_reform','translation_school','modern_academy'],
+          agriculture:['tax_reform','waterworks','grain_transport','military_farms'],
+          industry:['western_movement','new_army','railway'],
+          general:TECHNOLOGIES.map(technology=>technology.id)
+        };
+        const ids=groups[group]||TECHNOLOGIES.map(t=>t.id);
+        return TECHNOLOGIES.filter(technology=>ids.includes(technology.id)&&technologyEligible(state,technology));
+      };
+      const courtTechnologyTarget=(state,group,technologyId)=>courtTechnologyOptions(state,group).find(technology=>technology.id===technologyId)||null;
+      const courtSelectTechnology=(state,instanceId,technologyId)=>{
+        const annual=normalizeCourtAnnual(state.courtAnnual,state),instance=courtFindInstance(annual,instanceId),event=instance&&COURT_EVENT_MAP[instance.eventId];
+        if(!instance||!event)return state;
+        const effect=event.options.flatMap(option=>[option.effect,option.success,option.failure]).find(item=>item?.tech);
+        const selected=courtTechnologyTarget(state,effect?.techGroup,technologyId);if(!selected)return state;
+        const pools={...annual.pools,[event.category]:annual.pools[event.category].map(item=>item.instanceId===instanceId?{...item,techId:selected.id}:item)};
+        return {...state,courtAnnual:{...annual,pools}};
+      };
+      const courtRecruit=(state,type)=>{
+        const ranges={normalCivil:[[25,55],[55,80],[30,75],[70,85],[40,80]],excellentCivil:[[25,55],[65,95],[30,90],[75,95],[40,100]],normalMilitary:[[25,50],[30,75],[55,80],[70,85],[40,80]],excellentMilitary:[[25,50],[30,80],[65,95],[75,95],[40,100]],hermit:[[35,60],[85,100],[40,80],[75,95],[75,100]],student:[[18,25],[50,75],[25,60],[75,95],[80,100]]};
+        const r=ranges[type]||ranges.normalCivil,roll=pair=>courtRandomInt(pair[0],pair[1]);
+        const civil=roll(r[1]),military=roll(r[2]);
+        return withMinisterEducationTalent({id:royalNewId('minister'),name:generateName(true,(state.ministers||[]).map(m=>m.name)),age:roll(r[0]),civil,military,loyalty:roll(r[3]),aptitude:roll(r[4]),avatar:getGenericAvatar(true,civil>=military)});
+      };
+      const courtApplyEffect=(state,effect,instance,event)=>{
+        const before=state;let next={...state};const details=[];
+        const baseline=state.courtAnnual?.baseline||{};
+        let silver=Number(effect.treasury)||0;
+        if(effect.dynamicSilver){const raw=Number(effect.dynamicSilver.base)+(Number(baseline.revenue)||0)*Number(effect.dynamicSilver.rate||0);silver+=effect.dynamicSilver.stat?improvePositive(Math.round(raw),state,effect.dynamicSilver.stat):Math.round(raw);}
+        if(effect.dynamicCost)silver-=Math.round(Number(effect.dynamicCost.base)+(Number(baseline.revenue)||0)*Number(effect.dynamicCost.rate||0));
+        if(silver){next.treasury=Math.max(0,(Number(next.treasury)||0)+silver);details.push(`國庫${silver>0?'+':''}${silver}兩`);}
+        if(effect.stability){next.stability=Math.max(0,(Number(next.stability)||0)+Number(effect.stability));details.push(`民心${effect.stability>0?'+':''}${effect.stability}`);}
+        if(effect.relation&&instance.targetEnemyId){
+          const diplomacy=normalizeEnemyDiplomacy(next.enemyDiplomacy),old=diplomacy[instance.targetEnemyId],gain=positiveDiplomacyGain(next,effect.relation),actual=Math.min(gain,100-old.relation);
+          next.enemyDiplomacy={...diplomacy,[instance.targetEnemyId]:{...old,relation:old.relation+actual}};
+          details.push(`${enemyById(instance.targetEnemyId)?.name||'外邦'}邦交+${actual}`);
+        }
+        let army=Number(effect.army)||0;
+        if(effect.dynamicArmy){const raw=Number(effect.dynamicArmy.base)+Math.min(200,(Number(baseline.army)||0)*Number(effect.dynamicArmy.rate||0));army+=improvePositive(Math.round(raw),state,'military');}
+        if(army){next.army=Math.max(0,(Number(next.army)||0)+army);details.push(`軍力${army>0?'+':''}${army}`);}
+        if(effect.populationShare&&instance.affectedPopulationWan){const amount=roundPopulation(instance.affectedPopulationWan*effect.populationShare);next.population=roundPopulation((Number(next.population)||0)+amount);details.push(`人口+${formatPopulation(amount)}`);}
+        const centralIds=new Set(Object.values(next.centralOfficials||{}).filter(Boolean).map(String));
+        const updateMinisters=mapper=>{next.ministers=(next.ministers||[]).map(mapper);};
+        if(effect.loyaltyAll){const appointed=courtAppointedMinisterIds(next);updateMinisters(m=>appointed.has(String(m.id))?{...m,loyalty:Math.max(0,Math.min(100,(Number(m.loyalty)||0)+effect.loyaltyAll))}:m);}
+        if(effect.loyaltyCentral)updateMinisters(m=>centralIds.has(String(m.id))?{...m,loyalty:Math.max(0,Math.min(100,(Number(m.loyalty)||0)+effect.loyaltyCentral))}:m);
+        if(effect.loyaltyWar){const id=String(next.centralOfficials?.warMinister||'');updateMinisters(m=>String(m.id)===id?{...m,loyalty:Math.max(0,Math.min(100,(Number(m.loyalty)||0)+effect.loyaltyWar))}:m);}
+        if(effect.loyaltyTarget&&instance.targetId)updateMinisters(m=>String(m.id)===String(instance.targetId)?{...m,loyalty:Math.max(0,Math.min(100,(Number(m.loyalty)||0)+effect.loyaltyTarget))}:m);
+        const sampleMinisters=(count,field,amount)=>{const locked=(instance.targetIds||[]).filter(id=>(next.ministers||[]).some(m=>String(m.id)===String(id))).slice(0,count);const ids=locked.length?locked:courtAppointedMinisters(next).slice(0,count).map(m=>String(m.id));const changes=(next.ministers||[]).filter(m=>ids.includes(String(m.id))).map(m=>({name:m.name,delta:Math.min(100,(Number(m[field])||0)+amount)-(Number(m[field])||0)})).filter(item=>item.delta);updateMinisters(m=>ids.includes(String(m.id))?{...m,[field]:Math.min(100,(Number(m[field])||0)+amount)}:m);return changes;};
+        if(effect.ministerCivilN){const changes=sampleMinisters(effect.ministerCivilN[0],'civil',effect.ministerCivilN[1]);if(changes.length)details.push(changes.map(item=>`${item.name}文治+${item.delta}`).join('、'));}
+        if(effect.ministerMilitaryN){const changes=sampleMinisters(effect.ministerMilitaryN[0],'military',effect.ministerMilitaryN[1]);if(changes.length)details.push(changes.map(item=>`${item.name}武力+${item.delta}`).join('、'));}
+        if(effect.ministerAptitudeN){const changes=sampleMinisters(effect.ministerAptitudeN[0],'aptitude',effect.ministerAptitudeN[1]);if(changes.length)details.push(changes.map(item=>`${item.name}資質+${item.delta}`).join('、'));}
+        if(effect.ministerLoyaltyN){const changes=sampleMinisters(effect.ministerLoyaltyN[0],'loyalty',effect.ministerLoyaltyN[1]);if(changes.length)details.push(changes.map(item=>`${item.name}忠誠+${item.delta}`).join('、'));}
+        if(effect.civil)next.civil=Math.min(200,(Number(next.civil)||0)+effect.civil);
+        if(effect.military)next.military=Math.min(200,(Number(next.military)||0)+effect.military);
+        if(effect.corruption){const year=Number(next.dynastyYear||next.year)||1,used=Number(next.corruptionReductionYear)===year?(Number(next.corruptionReductionThisYear)||0):0;const requested=-effect.corruption;if(effect.weiZheng&&hasCentralSpecial(next,'wei_zheng'))next.stability=(Number(next.stability)||0)+2;const reduction=Math.min(requested,Math.max(0,.03-used),Math.max(0,normalizeCorruptionRate(next.corruptionRate,next)-Math.max(MIN_CORRUPTION_RATE,challengeValue(next,'corruptionFloor')/100)));next.corruptionRate=normalizeCorruptionRate(normalizeCorruptionRate(next.corruptionRate,next)-reduction,next);next.corruptionReductionYear=year;next.corruptionReductionThisYear=used+reduction;}
+        let completedTechnologyId=null;
+        if(effect.tech){const tech=courtTechnologyTarget(next,effect.techGroup,instance.techId);if(tech){const before=technologyProgressOf(next,tech.id),progress=Math.min(100,before+
+          Math.round(effect.tech*(1+scaledSpecialConsortPercent(next,'ban_zhao',30)/100))),gain=progress-before;next.techProgress={...(next.techProgress||{}),[tech.id]:progress};if(progress>=100){next.unlockedTechs=[...new Set([...(next.unlockedTechs||[]),tech.id])];completedTechnologyId=tech.id;}details.push(`${tech.name}進度+${gain}%`);}}
+        let recruits=[];
+        if(effect.recruit){const minister=courtRecruit(next,effect.recruit);next.ministers=[...(next.ministers||[]),minister];recruits=[minister];details.push(`${minister.name}入朝候任`);}
+        let itemId=null;
+        if(effect.itemChance==null||Math.random()<effect.itemChance){if(effect.itemWeighted)itemId=courtWeightedPick(effect.itemWeighted.map(([id,weight])=>({id,weight}))).id;else if(effect.itemPool?.length)itemId=effect.itemPool[Math.floor(Math.random()*effect.itemPool.length)];}
+        if(itemId)next=grantInventoryItem(next,itemId,event.title);
+        return {state:next,detail:details.join('、')||'已依聖旨處置。',recruits,before,completedTechnologyId};
+      };
+      const courtOptionCost=(state,annual,instance,option,event)=>{
+        const populationCost=option.populationCost?Math.round(option.populationCost[0]+(Number(instance?.affectedPopulationWan)||Number(annual.baseline.population)||0)*option.populationCost[1]):0;
+        const dynamicCost=option.effect?.dynamicCost?Math.round(Number(option.effect.dynamicCost.base)+(Number(annual.baseline.revenue)||0)*Number(option.effect.dynamicCost.rate||0)):0;
+        const amount=Math.max(Number(option.cost)||0,populationCost,dynamicCost);
+        return event?.category==='diplomacy'?diplomaticSilverCost(state,amount):amount;
+      };
+      const resolveCourtEvent=(state,optionIndex,random=Math.random)=>{
+        const annual=normalizeCourtAnnual(state.courtAnnual,state),pending=annual.pendingEvent;
+        if(!pending)return {state,error:'沒有待處理奏摺'};
+        const instance=courtFindInstance(annual,pending.instanceId),event=COURT_EVENT_MAP[pending.eventId],option=event?.options?.[optionIndex];
+        if(!instance||!event||!option)return {state,error:'奏摺資料已失效，請返回總覽'};
+        if(event.category==='diplomacy'&&!courtDiplomacyTargets(state).some(enemy=>enemy.id===instance.targetEnemyId))return {state,error:'請先選擇仍符合條件的外交目標'};
+        const technologyEffect=[option.effect,option.success,option.failure].find(effect=>effect?.tech);
+        if(technologyEffect&&!courtTechnologyTarget(state,technologyEffect.techGroup,instance.techId))return {state,error:'請先選擇一項符合年份的未完成科技'};
+        const cost=courtOptionCost(state,annual,instance,option,event);
+        if((Number(state.treasury)||0)<cost)return {state,error:`國庫不足，需要${cost}兩`};
+        let working=cost?{...state,treasury:Math.max(0,Number(state.treasury)-cost)}:state;
+        let success=true,effect=option.effect,chance=null;
+        if(option.stat){chance=courtChance(working,option);success=random()*100<chance;effect=success?option.success:option.failure;}
+        // 表格中的固定直接支出也會出現在效果摘要；成本只由此處扣一次。
+        const normalizedEffect=cost?{...effect,
+          ...(Number(effect?.treasury)===-Number(option.cost||0)?{treasury:0}:{}),
+          ...(effect?.dynamicCost?{dynamicCost:null}:{})}:effect;
+        const applied=courtApplyEffect(working,normalizedEffect||{},instance,event);
+        const pools={...annual.pools,[pending.category]:annual.pools[pending.category].map(item=>item.instanceId===instance.instanceId?{...item,status:'resolved',resolution:{optionIndex,success,chance,resolvedAt:Date.now()}}:item)};
+        const next={...applied.state,courtAnnual:{...annual,pools,pendingEvent:null}};
+        return {state:next,event,success,chance,detail:`${option.label}：${applied.detail}`,recruits:applied.recruits,completedTechnologyId:applied.completedTechnologyId};
+      };
+      const abandonPendingCourtEvent=state=>{
+        const annual=normalizeCourtAnnual(state.courtAnnual,state),pending=annual.pendingEvent;if(!pending)return state;
+        const pools={...annual.pools,[pending.category]:annual.pools[pending.category].map(item=>item.instanceId===pending.instanceId?{...item,status:'abandoned',abandonedAt:Date.now()}:item)};
+        return {...state,courtAnnual:{...annual,pools,pendingEvent:null}};
+      };
+
+      const normalizeActiveDisasters=raw=>(Array.isArray(raw)?raw:[]).filter(item=>item&&COURT_DISASTER_MAP[item.type]&&Number(item.progress)<1).slice(0,3).map(item=>({...item,progress:Math.max(0,Math.min(1,Number(item.progress)||0)),affectedPopulationWan:roundPopulation(item.affectedPopulationWan||item.affectedPopulation||0),totalSpent:Math.max(0,Math.round(Number(item.totalSpent)||0))}));
+      const BORDER_CRISIS_MAP={
+        B01:{title:'邊境治安惡化',incomeRate:.035,populationRate:.005,stabilityLoss:2},
+        B02:{title:'商路長期遭到騷擾',incomeRate:.05,populationRate:0,stabilityLoss:1},
+        B03:{title:'邊境地方勢力坐大',incomeRate:.06,populationRate:0,stabilityLoss:2}
+      };
+      const BORDER_RAID_MAP={
+        R01:{title:'邊境村莊遭劫',stability:3,populationRate:.001},
+        R02:{title:'地方商路遭劫',stability:1,silver:180},
+        R03:{title:'地方稅收遭侵吞',silver:220},
+        R04:{title:'邊境城鎮遭破壞',stability:2,development:3},
+        R05:{title:'邊境軍事據點遭襲',stability:1,army:5}
+      };
+      const normalizeActiveBorderCrises=raw=>{
+        const finiteNonnegative=value=>Number.isFinite(Number(value))?Math.max(0,Number(value)):0;
+        const seen=new Set();return (Array.isArray(raw)?raw:[]).filter(item=>item&&BORDER_CRISIS_MAP[item.type]&&enemyById(item.enemyId)&&Number(item.progress)<1&&!seen.has(item.enemyId)&&seen.add(item.enemyId)).map(item=>({
+          id:String(item.id||`border_crisis_${item.startYear}_${item.enemyId}_${item.type}`),type:item.type,enemyId:item.enemyId,
+          startYear:Math.max(1,Math.round(Number(item.startYear)||1)),severityMultiplier:Number(item.severityMultiplier)===1.4?1.4:1,
+          affectedPopulationWan:roundPopulation(finiteNonnegative(item.affectedPopulationWan)),progress:Math.max(0,Math.min(1,Number(item.progress)||0)),
+          lastSettledYear:Math.round(finiteNonnegative(item.lastSettledYear)),totalSpent:Math.round(finiteNonnegative(item.totalSpent))
+        }));
+      };
+      const borderIncomeRate=state=>Math.min(.15,normalizeActiveBorderCrises(state.activeBorderCrises).reduce((sum,item)=>sum+BORDER_CRISIS_MAP[item.type].incomeRate*item.severityMultiplier*(1-item.progress),0));
+      const applyBorderIncomePenalty=(income,state)=>{const rate=borderIncomeRate(state),loss=Math.round((Number(income.total)||0)*rate);return {...income,borderLoss:loss,borderRate:rate,total:Math.max(0,(Number(income.total)||0)-loss)};};
+      const settleBorderYearlyLoss=(state,year)=>{
+        const startingPopulation=Math.max(0,Number(state.population)||0),populationCap=roundPopulation(startingPopulation*.01);
+        let populationLoss=0,stabilityLoss=0;
+        const active=normalizeActiveBorderCrises(state.activeBorderCrises).map(item=>{
+          if(item.lastSettledYear>=year)return item;
+          const def=BORDER_CRISIS_MAP[item.type],remaining=1-item.progress;
+          const desiredPopulation=roundPopulation(item.affectedPopulationWan*def.populationRate*item.severityMultiplier*remaining);
+          populationLoss+=Math.min(desiredPopulation,Math.max(0,roundPopulation(populationCap-populationLoss)));
+          stabilityLoss+=Math.min(Math.round(def.stabilityLoss*item.severityMultiplier*remaining),Math.max(0,10-stabilityLoss));
+          return {...item,lastSettledYear:year};
+        });
+        return {state:{...state,population:roundPopulation(Math.max(0,startingPopulation-populationLoss)),stability:Math.max(0,(Number(state.stability)||0)-stabilityLoss),activeBorderCrises:active},populationLoss:roundPopulation(populationLoss),stabilityLoss};
+      };
+      const borderCrisisCost=(crisis,mode)=>{
+        const remaining=1-Number(crisis.progress||0);
+        return mode==='army'?Math.max(1,Math.ceil(5*remaining)):Math.round((mode==='direct'?400:180)+Number(crisis.affectedPopulationWan||0)*(mode==='direct'?35:20)*remaining);
+      };
+      const resolveBorderCrisisAttempt=(state,crisisId,mode,energyCost,random=Math.random)=>{
+        const crisis=normalizeActiveBorderCrises(state.activeBorderCrises).find(item=>item.id===crisisId);
+        if(!crisis)return {state,error:'邊境危機資料不存在'};
+        if(mode==='pause')return {state,completed:false,detail:'邊境危機暫緩處理，年度損失仍會持續。'};
+        if(!['check','direct','army'].includes(mode))return {state,error:'治理方式無效'};
+        const cost=borderCrisisCost(crisis,mode),energy=mode==='army'?0:energyCost;
+        if(Number(state.energy)<energy)return {state,error:`體力不足，需要${energy}點`};
+        if(mode==='army'&&Number(state.army)<cost)return {state,error:`軍力不足，需要${cost}千`};
+        if(mode!=='army'&&Number(state.treasury)<cost)return {state,error:`國庫不足，需要${cost}兩`};
+        const chance=mode==='check'?courtChance(state,{base:55,stat:'civil'}):100,success=mode!=='check'||random()*100<chance;
+        const progress=success?1:Math.min(1,crisis.progress+.25),completed=progress>=1;
+        const active=normalizeActiveBorderCrises(state.activeBorderCrises).map(item=>item.id===crisisId?{...item,progress,totalSpent:item.totalSpent+(mode==='army'?0:cost)}:item).filter(item=>item.progress<1);
+        const next={...state,activeBorderCrises:active,energy:Math.max(0,Number(state.energy)-energy),
+          treasury:Math.max(0,Number(state.treasury)-(mode==='army'?0:cost)),army:Math.max(0,Number(state.army)-(mode==='army'?cost:0)),
+          stability:Math.max(0,Number(state.stability)+(completed?3:0))};
+        return {state:next,success,completed,cost,chance,detail:completed?`${BORDER_CRISIS_MAP[crisis.type].title}已解除，民心+3。`:`調查未成功，治理進度提升至${Math.round(progress*100)}%。`};
+      };
+      const prepareAnnualBorderRaid=(state,year,random=Math.random)=>{
+        if(Number(state.lastBorderRaidYear)===year||(state.pendingBattleLines||[]).length)return {state,affair:null,crisis:null};
+        const diplomacy=normalizeEnemyDiplomacy(state.enemyDiplomacy);
+        const eligible=ENEMIES.filter((enemy,index)=>!warEnemyDefeated(state,enemy,index)&&diplomacy[enemy.id].relation<40);
+        const marked={...state,lastBorderRaidYear:year};
+        if(!eligible.length)return {state:marked,affair:null,crisis:null};
+        const weights=eligible.map(enemy=>1+(39-diplomacy[enemy.id].relation)/20),total=weights.reduce((sum,weight)=>sum+weight,0);
+        let roll=random()*total,chosen=eligible[eligible.length-1];
+        eligible.some((enemy,index)=>{roll-=weights[index];if(roll<0){chosen=enemy;return true;}return false;});
+        const relation=diplomacy[chosen.id].relation,chance=relation<10?.32:relation<20?.18:.08;
+        if(random()>=chance)return {state:marked,affair:null,crisis:null};
+        const existing=normalizeActiveBorderCrises(state.activeBorderCrises);
+        if(relation<20&&!existing.some(item=>item.enemyId===chosen.id)&&random()<.45){
+          const types=Object.keys(BORDER_CRISIS_MAP),type=types[Math.floor(random()*types.length)],severityMultiplier=relation<10?1.4:1;
+          const crisis={id:`border_crisis_${year}_${chosen.id}_${type}`,type,enemyId:chosen.id,startYear:year,severityMultiplier,
+            affectedPopulationWan:roundPopulation((Number(state.population)||0)*.01),progress:0,lastSettledYear:year,totalSpent:0};
+          const shock=Math.round(BORDER_CRISIS_MAP[type].stabilityLoss*severityMultiplier);
+          return {state:{...marked,stability:Math.max(0,(Number(state.stability)||0)-shock),activeBorderCrises:[...existing,crisis]},affair:null,crisis,shock};
+        }
+        const available=Object.keys(BORDER_RAID_MAP).filter(type=>type!=='R04'||(state.provinces||[]).length);
+        const type=available[Math.floor(random()*available.length)],def=BORDER_RAID_MAP[type];
+        const province=type==='R04'?state.provinces[Math.floor(random()*state.provinces.length)]:null;
+        const affair={id:`border_raid_${year}_${chosen.id}`,kind:'border_raid',year,enemyId:chosen.id,enemyName:chosen.name,type,
+          provinceId:province?.id||null,provinceName:province?.name||null,
+          losses:{silver:def.silver||0,stability:def.stability||0,population:roundPopulation((Number(state.population)||0)*(def.populationRate||0)),development:def.development||0,army:def.army||0}};
+        return {state:marked,affair,crisis:null};
+      };
+      const courtDisasterSeverity=(random=Math.random)=>{const roll=random();return roll<.5?['輕度',.75,.005,.01]:roll<.85?['中度',1,.01,.03]:roll<.97?['重度',1.5,.03,.05]:['特大',2,.05,.08];};
+      const courtDisasterTechnologyBonus=(state,type)=>((state.unlockedTechs||[]).includes('ever_normal_granary')?5:0)+
+        ((state.unlockedTechs||[]).includes('waterworks')&&['E01','E02'].includes(type)?10:0)+
+        ((state.unlockedTechs||[]).includes('grain_transport')&&['E02','E03'].includes(type)?10:0);
+      const courtDisasterChance=(state,def)=>Math.min(95,courtChance(state,{base:def.base,stat:'civil'})+courtDisasterTechnologyBonus(state,def.id));
+      const courtDisasterLossMultipliers=(state,type)=>({
+        population:((state.unlockedTechs||[]).includes('waterworks')&&['E01','E02'].includes(type) ? .7 : 1)*
+          ((state.unlockedTechs||[]).includes('grain_transport')&&['E02','E03'].includes(type) ? .75 : 1)*
+          (1-scaledSpecialConsortPercent(state,'da_qiao',20)/100),
+        stability:((state.unlockedTechs||[]).includes('waterworks')&&['E01','E02'].includes(type) ? .7 : 1)*
+          ((state.unlockedTechs||[]).includes('ever_normal_granary') ? .8 : 1)
+      });
+      const generateAnnualDisaster=(state,year=Number(state.dynastyYear||state.year)||1,random=Math.random)=>{
+        const active=normalizeActiveDisasters(state.activeDisasters);if(year<=2||active.length>=3||random()>=.12)return {state,disaster:null};
+        const existing=new Set(active.map(item=>item.type)),available=COURT_DISASTERS.filter(item=>!existing.has(item.id));if(!available.length)return {state,disaster:null};
+        const def=courtWeightedPick(available,random),severity=courtDisasterSeverity(random),ratio=severity[2]+random()*(severity[3]-severity[2]);
+        const affectedPopulationWan=roundPopulation((Number(state.population)||0)*ratio),lossMultipliers=courtDisasterLossMultipliers(state,def.id),populationLoss=roundPopulation(affectedPopulationWan*def.initialPopulationRate*lossMultipliers.population);
+        const initialStability=Math.round(def.initialStability*lossMultipliers.stability);
+        const disaster={id:`crisis_${year}_${def.id}_${Math.floor(random()*1e9)}`,type:def.id,startYear:year,severity:severity[0],severityMultiplier:severity[1],affectedPopulationWan,progress:0,initialLossApplied:true,lastSettledYear:year-1,totalSpent:0,lastInstallmentYear:null};
+        return {state:{...state,population:roundPopulation(Math.max(0,Number(state.population)-populationLoss)),stability:Math.max(0,Number(state.stability)+initialStability),activeDisasters:[...active,disaster],lastDisasterYear:year},disaster};
+      };
+      const getActiveDisasterModifiers=state=>{
+        let agriculture=0,commerce=0,fiscal=0;
+        normalizeActiveDisasters(state.activeDisasters).forEach(item=>{const def=COURT_DISASTER_MAP[item.type],rate=def.incomeRate*Number(item.severityMultiplier||1)*(1-Number(item.progress||0));if(def.incomeKind==='agriculture')agriculture+=rate;else if(def.incomeKind==='commerce')commerce+=rate;else if(def.incomeKind==='fiscal')fiscal+=rate;});
+        return {agriculture:Math.min(.3,agriculture),commerce:Math.min(.3,commerce),fiscal};
+      };
+      const applyDisasterIncomePenalty=(income,state)=>{
+        const mod=getActiveDisasterModifiers(state),agricultureLoss=Math.round(Number(income.prov||0)*mod.agriculture),commerceLoss=Math.round(Number(income.pop||0)*mod.commerce),afterSpecific=Math.max(0,Number(income.total||0)-agricultureLoss-commerceLoss),fiscalLoss=Math.round(afterSpecific*mod.fiscal),loss=Math.min(Math.round(Number(income.total||0)*.4),agricultureLoss+commerceLoss+fiscalLoss);
+        return {...income,disasterModifiers:mod,disasterLoss:loss,total:Math.max(0,Number(income.total||0)-loss)};
+      };
+      const settleDisasterYearlyLoss=(state,settlementYear)=>{
+        let population=Number(state.population)||0,stability=Number(state.stability)||0,totalPopulationLoss=0,totalStabilityLoss=0;
+        const capPopulation=population*.01;
+        const active=normalizeActiveDisasters(state.activeDisasters).map(item=>{
+          if(Number(item.lastSettledYear)>=settlementYear)return item;
+          const def=COURT_DISASTER_MAP[item.type],remaining=1-Number(item.progress||0),lossMultipliers=courtDisasterLossMultipliers(state,item.type);
+          const popLoss=roundPopulation(Number(item.affectedPopulationWan)*def.annualPopulationRate*remaining*lossMultipliers.population);
+          const stabilityLoss=Math.round(Math.abs(def.annualStability)*Number(item.severityMultiplier||1)*remaining*lossMultipliers.stability);
+          const acceptedPop=Math.min(popLoss,Math.max(0,capPopulation-totalPopulationLoss)),acceptedStability=Math.min(stabilityLoss,Math.max(0,15-totalStabilityLoss));
+          totalPopulationLoss+=acceptedPop;totalStabilityLoss+=acceptedStability;return {...item,lastSettledYear:settlementYear};
+        });
+        population=roundPopulation(Math.max(0,population-totalPopulationLoss));stability=Math.max(0,stability-totalStabilityLoss);
+        return {state:{...state,population,stability,activeDisasters:active},populationLoss:roundPopulation(totalPopulationLoss),stabilityLoss:totalStabilityLoss};
+      };
+      const courtDisasterCost=(disaster,mode)=>{const def=COURT_DISASTER_MAP[disaster.type],direct=mode==='direct',base=direct?def.directBaseCost:def.checkBaseCost,perWan=direct?def.directPopulationCost:def.checkPopulationCost;return Math.round(base+Number(disaster.affectedPopulationWan)*perWan*(1-Number(disaster.progress||0)));};
+      const courtDisasterInstallmentCost=disaster=>{
+        const fullCost=courtDisasterCost({...disaster,progress:0},'direct');
+        const progress=Math.max(0,Math.min(1,Number(disaster.progress)||0)),nextProgress=Math.min(1,progress+.25);
+        return Math.round(fullCost*nextProgress)-Math.round(fullCost*progress);
+      };
+      const resolveDisasterAttempt=(state,disasterId,mode,energyCost,random=Math.random)=>{
+        const disaster=normalizeActiveDisasters(state.activeDisasters).find(item=>item.id===disasterId),def=disaster&&COURT_DISASTER_MAP[disaster.type];if(!disaster||!def)return {state,error:'危機資料不存在'};
+        if(mode==='pause')return {state,success:null,completed:false,cost:0,detail:'危機暫緩處理，現有效果仍會持續。'};
+        if(!['check','direct','installment'].includes(mode))return {state,error:'治理方式無效'};
+        const year=Number(state.dynastyYear)||1;
+        if(mode==='installment'&&Number(disaster.lastInstallmentYear)===year)return {state,error:'本年已為此災害分期治理'};
+        const cost=mode==='installment'?courtDisasterInstallmentCost(disaster):courtDisasterCost(disaster,mode);
+        if(Number(state.energy)<energyCost)return {state,error:`體力不足，需要${energyCost}點`};if(Number(state.treasury)<cost)return {state,error:`國庫不足，需要${cost}兩`};
+        const chance=courtDisasterChance(state,def),success=mode!=='check'||random()*100<chance;
+        const newProgress=mode==='direct'||(mode==='check'&&success)?1:Math.min(1,Number(disaster.progress||0)+.25),reward=mode==='check'?def.checkReward:def.directReward;
+        const completed=newProgress>=1,active=normalizeActiveDisasters(state.activeDisasters).map(item=>item.id===disasterId?{...item,progress:newProgress,totalSpent:Number(item.totalSpent||0)+cost,...(mode==='installment'?{lastInstallmentYear:year}:{}),lastAttempt:{mode,success,chance,at:Date.now()}}:item).filter(item=>item.progress<1);
+        const next={...state,energy:Math.max(0,Number(state.energy)-energyCost),treasury:Math.max(0,Number(state.treasury)-cost),stability:Math.max(0,Number(state.stability)+(completed?reward:0)),activeDisasters:active};
+        return {state:next,success,completed,cost,chance,detail:completed?`${def.title}已完成治理，民心+${reward}。`:mode==='installment'?`分期治理支付${cost}兩，進度提升至${Math.round(newProgress*100)}%。`:`治理尚未完成，進度提升至${Math.round(newProgress*100)}%。`};
+      };
+      const normalizeCourtSystemState=state=>{
+        let next={...state,activeDisasters:normalizeActiveDisasters(state.activeDisasters),activeBorderCrises:normalizeActiveBorderCrises(state.activeBorderCrises)};
+        // v1.5.x 待裁定天災尚未扣除損失；載入時轉為新危機並只套用一次初始影響。
+        const legacyMap={flood:'E01',drought:'E02',locust:'E03',earthquake:'E05',epidemic:'E04'};
+        const legacy=(next.pendingAnnualAffairs||[]).filter(item=>item.kind==='disaster');
+        legacy.forEach((item,index)=>{
+          const type=legacyMap[item.disasterId]||'E01',def=COURT_DISASTER_MAP[type];
+          if(next.activeDisasters.length>=3||next.activeDisasters.some(active=>active.type===type))return;
+          const affectedPopulationWan=roundPopulation((Number(next.population)||0)*.01),lossMultipliers=courtDisasterLossMultipliers(next,type);
+          next.population=roundPopulation(Math.max(0,Number(next.population)-affectedPopulationWan*def.initialPopulationRate*lossMultipliers.population));
+          next.stability=Math.max(0,Number(next.stability)+Math.round(def.initialStability*lossMultipliers.stability));
+          next.activeDisasters.push({id:`legacy_crisis_${item.year}_${type}_${index}`,type,startYear:Number(item.year)||Number(next.dynastyYear)||1,severity:'中度',severityMultiplier:1,affectedPopulationWan,progress:0,initialLossApplied:true,lastSettledYear:(Number(item.year)||Number(next.dynastyYear)||1)-1,totalSpent:0});
+        });
+        next.pendingAnnualAffairs=(next.pendingAnnualAffairs||[]).filter(item=>item.kind!=='disaster');
+        next.courtAnnual=normalizeCourtAnnual(next.courtAnnual,next,0);
+        return next;
+      };

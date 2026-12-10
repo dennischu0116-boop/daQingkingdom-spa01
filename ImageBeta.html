@@ -1,0 +1,247 @@
+      // v1.4.2：正式人物圖片擴充與皇帝頭像模組。圖片 URL 不寫入遊戲數值。
+      const BETA_IMAGE_BASE=String(globalThis.QING_IMAGE_BETA_ASSET_BASE || "/assets/characters/").replace(/\/?$/, "/");
+      const BETA_IMAGE_REVISION='v1.6.9';
+      const betaAssetUrl=asset=>`${BETA_IMAGE_BASE}${asset}?v=${encodeURIComponent(BETA_IMAGE_REVISION)}`;
+      const BETA_IMAGE_GROUPS={
+          civil:{count:24,ages:[8,10,6]},
+          military:{count:20,ages:[8,8,4]},
+          consort:{count:30,ages:[13,12,5]}
+      };
+      const BETA_SPECIAL_IDS=['diao_chan','wang_zhaojun','xi_shi','yang_yuhuan','zhen_mi','yu_ji','zhao_feiyan','zhangsun','xiaozhuang','wei_zifu','wu_zetian','lu_zhi','da_qiao','xiao_qiao','chen_yuanyuan','li_shishi','hua_mulan','sun_shangxiang','li_qingzhao','cai_wenji','ban_zhao'];
+      const BETA_SPECIAL_TALENT_IDS=['guan_yu','lu_bu','yue_fei','sun_wu','bai_qi','xiang_yu','li_jing','wu_qi','zhao_yun','zhang_fei','han_xin','huo_qubing','wei_qing','xu_da','qi_jiguang','zhou_yu','guo_ziyi','zhuge_liang','zhang_liang','xiao_he','wei_zheng','di_renjie','bao_zheng','fan_zhongyan','wang_an_shi'];
+      const BETA_ROYAL_COUNT=16;
+      const BETA_IMAGE_META=(()=>{
+          const entries={};
+          for(const [kind,meta] of Object.entries(BETA_IMAGE_GROUPS)){
+              let offset=0;
+              ['young','middle','senior'].forEach((age,index)=>{
+                  for(let n=0;n<meta.ages[index];n++){
+                      const id=kind+'_'+age+'_'+String(n+1).padStart(3,'0');
+                      entries[id]={id,kind,age,thumbnail:'thumbs/'+id+'.webp',portrait:'portraits/'+id+'.webp',
+                          headshot:'headshots/'+id+'.webp'};
+                  }
+                  offset+=meta.ages[index];
+              });
+          }
+          BETA_SPECIAL_IDS.forEach(id=>{const key='special_'+id;entries[key]={id:key,kind:'special',age:'fixed',thumbnail:'thumbs/'+key+'.webp',portrait:'portraits/'+key+'.webp',headshot:'headshots/'+key+'.webp'};});
+          BETA_SPECIAL_TALENT_IDS.forEach(id=>{const key='special_talent_'+id;entries[key]={id:key,kind:'special_talent',age:'fixed',thumbnail:'thumbs/'+key+'.webp',portrait:'portraits/'+key+'.webp',headshot:'headshots/'+key+'.webp'};});
+          ['prince','princess'].forEach(role=>{
+              for(let n=1;n<=BETA_ROYAL_COUNT;n++)['child','adult'].forEach(stage=>{
+                  const id=`royal_${role}_${String(n).padStart(3,'0')}_${stage}`;
+                  entries[id]={id,kind:`royal_${role}`,age:stage,thumbnail:'thumbs/'+id+'.webp',portrait:'portraits/'+id+'.webp',headshot:'headshots/'+id+'.webp'};
+              });
+          });
+          return entries;
+      })();
+      const betaHash = text => {
+          let value=2166136261;
+          for(let i=0;i<text.length;i++){value^=text.charCodeAt(i);value=Math.imul(value,16777619);}
+          return value>>>0;
+      };
+      const EMPEROR_AVATAR_IDS=['emperor_001','emperor_002','emperor_003','emperor_004'];
+      const emperorBuiltinAvatar=id=>({kind:'builtin',id:EMPEROR_AVATAR_IDS.includes(id)?id:EMPEROR_AVATAR_IDS[0]});
+      const defaultEmperorAvatarFor=(gameId,emperorId)=>emperorBuiltinAvatar(
+          EMPEROR_AVATAR_IDS[betaHash(`${gameId||'legacy'}:${emperorId||'emperor'}`)%EMPEROR_AVATAR_IDS.length]);
+      const validEmperorCustomImage=(value,maxLength)=>typeof value==='string'&&value.length<=maxLength&&
+          /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+      const normalizeEmperorAvatarAssets=raw=>Object.fromEntries(Object.entries(raw&&typeof raw==='object'?raw:{}).filter(([id,item])=>
+          /^custom_[a-f0-9]{8}$/.test(id)&&item&&validEmperorCustomImage(item.full,115000)&&validEmperorCustomImage(item.leaderboard,18000))
+          .map(([id,item])=>[id,{full:item.full,leaderboard:item.leaderboard}]));
+      const normalizeEmperorAvatar=(raw,assets,fallbackGameId='',fallbackEmperorId='')=>{
+          if(raw?.kind==='builtin'&&EMPEROR_AVATAR_IDS.includes(raw.id))return {kind:'builtin',id:raw.id};
+          if(raw?.kind==='royal'&&/^royal_prince_\d{3}_adult$/.test(String(raw.id||''))&&BETA_IMAGE_META[raw.id])return {kind:'royal',id:raw.id};
+          if(raw?.kind==='custom'&&assets?.[raw.assetId])return {kind:'custom',assetId:raw.assetId};
+          return defaultEmperorAvatarFor(fallbackGameId,fallbackEmperorId);
+      };
+      const normalizeEmperorAvatarState=rawState=>{
+          const state=rawState||{},assets=normalizeEmperorAvatarAssets(state.emperorAvatarAssets);
+          const history=(Array.isArray(state.emperorHistory)?state.emperorHistory:[]).map(record=>({...record,
+              avatar:normalizeEmperorAvatar(record.avatar,assets,record.gameId,record.emperorId)}));
+          const emperorAvatar=normalizeEmperorAvatar(state.emperorAvatar,assets,state.gameId,state.currentEmperorId);
+          const used=new Set([emperorAvatar,...history.map(record=>record.avatar)]
+              .filter(avatar=>avatar?.kind==='custom').map(avatar=>avatar.assetId));
+          return {...state,emperorAvatar,emperorAvatarAssets:Object.fromEntries(Object.entries(assets).filter(([id])=>used.has(id))),emperorHistory:history};
+      };
+      const emperorAvatarSrc=(avatar,assets={})=>{
+          if(avatar?.kind==='custom')return assets?.[avatar.assetId]?.full||'';
+          if(avatar?.kind==='royal')return BETA_IMAGE_META[avatar.id]?.headshot?betaAssetUrl(BETA_IMAGE_META[avatar.id].headshot):'';
+          const id=EMPEROR_AVATAR_IDS.includes(avatar?.id)?avatar.id:EMPEROR_AVATAR_IDS[0];
+          return betaAssetUrl(`emperors/${id}.webp`);
+      };
+      const emperorLeaderboardAvatarPayload=state=>{
+          const normalized=normalizeEmperorAvatarState(state),avatar=normalized.emperorAvatar;
+          if(avatar.kind==='custom')return {avatarKind:'custom',avatarValue:normalized.emperorAvatarAssets[avatar.assetId]?.leaderboard||''};
+          return {avatarKind:avatar.kind,avatarValue:avatar.id||''};
+      };
+      const betaPortraitAge = age => Number(age)<35?'young':Number(age)<55?'middle':'senior';
+      const betaPortraitKey=(kind,id)=>kind+':'+String(id);
+      const betaRoyalRootPattern=/^(royal_(?:prince|princess)_\d{3})(?:_(?:child|adult))?$/;
+      const betaRoyalKind=person=>person?.gender==='female'?'princess':'prince';
+      const betaRoyalPermanentId=(state,person)=>{
+          if(!person)return null;
+          if(person.royalId!==undefined&&person.royalId!==null)return String(person.royalId);
+          if(person.childId!==undefined&&person.childId!==null&&person.id!==undefined&&person.id!==null)return String(person.id);
+          const family=(state.royalFamily||[]).find(member=>String(member.id)===String(person.id));
+          if(family)return String(family.id);
+          return person.id===undefined||person.id===null?null:royalIdOf(person,state);
+      };
+      const betaRoyalPersonForMinister=(state,minister)=>{
+          if(!minister||(!isRoyalChildMinister(minister)&&minister.royalChildId==null&&minister.royalId==null))return null;
+          const child=(state.childrenList||[]).find(person=>(minister.royalChildId!=null&&String(person.id)===String(minister.royalChildId))||
+              (minister.royalId!=null&&String(person.royalId||royalIdOf(person,state))===String(minister.royalId))||
+              String(person.name||'')===String(minister.name||'').replace(/^(皇子|公主|宗室|長公主|宗親)\s*/,''));
+          if(child)return child;
+          const family=(state.royalFamily||[]).find(person=>(minister.royalId!=null&&String(person.id)===String(minister.royalId))||
+              (minister.royalChildId!=null&&String(person.childId)===String(minister.royalChildId)));
+          if(family)return family;
+          return {...minister,royalId:minister.royalId||`legacy_royal_minister_${minister.id}`,
+              gender:minister.gender==='female'||/^公主\s/.test(String(minister.name||''))?'female':'male',age:Math.max(16,Number(minister.age)||16)};
+      };
+      const betaRoyalPortraitId=(state,assignments,person,forceAdult=null)=>{
+          const permanentId=betaRoyalPermanentId(state,person);
+          if(!permanentId)return null;
+          const role=betaRoyalKind(person);
+          const stored=String(assignments?.[betaPortraitKey('royal',permanentId)]||'');
+          const matched=stored.match(betaRoyalRootPattern);
+          const root=matched&&matched[1].startsWith(`royal_${role}_`)?matched[1]:
+              `royal_${role}_${String(betaHash(`${state.gameId||'game'}:royal:${permanentId}`)%BETA_ROYAL_COUNT+1).padStart(3,'0')}`;
+          const adult=forceAdult===null?Number(person.age)>=16:!!forceAdult;
+          return `${root}_${adult?'adult':'child'}`;
+      };
+      // 使用純 Base64，避免 GAS 範本輸出內嵌 SVG 時令 Babel 誤判字串邊界。
+      const BETA_SILHOUETTE='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjgiIGhlaWdodD0iMTkyIiB2aWV3Qm94PSIwIDAgMTI4IDE5MiI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxOTIiIGZpbGw9IiNlZmU1ZDEiLz48Y2lyY2xlIGN4PSI2NCIgY3k9IjYzIiByPSIzMCIgZmlsbD0iIzhjNzU1ZiIvPjxwYXRoIGQ9Ik01IDE5MlExMCAxMTUgNjQgMTE1UTExOCAxMTUgMTIzIDE5MiIgZmlsbD0iIzZhNGEzNiIvPjxwYXRoIGQ9Ik0yNSA0MGg3OHYxMkgyNXoiIGZpbGw9IiM0NDM2MmIiLz48cGF0aCBkPSJNNDcgMTRoMzR2MzJINDd6IiBmaWxsPSIjNDQzNjJiIi8+PC9zdmc+';
+
+      // 固定圖片 ID，不依賴名字或官職。只分配缺少紀錄的人物，已故者保留原對應。
+      const betaAllocatePortraits=(state,prior={})=>{
+          const next={...prior};
+          const royalRecords=new Map();
+          const addRoyal=person=>{const id=betaRoyalPermanentId(state,person);if(id&&!royalRecords.has(id))royalRecords.set(id,person);};
+          (state.childrenList||[]).forEach(addRoyal);
+          (state.royalFamily||[]).forEach(addRoyal);
+          [...(state.ministers||[]),...(state.retiredMinisters||[])].forEach(person=>{const royal=betaRoyalPersonForMinister(state,person);if(royal)addRoyal(royal);});
+          for(const [permanentId,person] of [...royalRecords.entries()].sort(([a],[b])=>a.localeCompare(b))){
+              const role=betaRoyalKind(person),key=betaPortraitKey('royal',permanentId);
+              const matched=String(next[key]||'').match(betaRoyalRootPattern);
+              if(matched&&matched[1].startsWith(`royal_${role}_`)){
+                  next[key]=matched[1];continue;
+              }
+              next[key]=`royal_${role}_${String(betaHash(`${state.gameId||'game'}:${key}`)%BETA_ROYAL_COUNT+1).padStart(3,'0')}`;
+          }
+          const live=[...(state.ministers||[]).map(person=>({person,kind:Number(person.military||0)>Number(person.civil||0)?'military':'civil',age:Number(person.age)||30})),
+              ...(state.consorts||[]).map(person=>({person,kind:'consort',age:Number(person.age)||getConsortAge(person)}))];
+          const used=new Map();
+          for(const {person} of live){
+              const key=betaPortraitKey(person.specialConsortId||Object.prototype.hasOwnProperty.call(person,'rank')?'consort':'minister',person.id);
+              const fixedTalent=person.specialId&&BETA_IMAGE_META['special_talent_'+person.specialId]?'special_talent_'+person.specialId:null;
+              const assigned=fixedTalent||next[key];
+              if(assigned&&!String(assigned).startsWith('royal_'))used.set(assigned,(used.get(assigned)||0)+1);
+          }
+          for(const {person,kind,age} of live){
+              if(person.id===undefined||person.id===null)continue;
+              const key=betaPortraitKey(kind==='consort'?'consort':'minister',person.id);
+              const royal=kind!=='consort'?betaRoyalPersonForMinister(state,person):null;
+              if(royal){next[key]=betaRoyalPortraitId(state,next,royal,true);continue;}
+              const fixedTalent=kind!=='consort'&&person.specialId?'special_talent_'+person.specialId:null;
+              if(fixedTalent&&BETA_IMAGE_META[fixedTalent]){next[key]=fixedTalent;continue;}
+              if(next[key])continue;
+              const special=kind==='consort'&&person.specialConsortId?'special_'+person.specialConsortId:null;
+              if(special&&BETA_IMAGE_META[special]){next[key]=special;used.set(special,(used.get(special)||0)+1);continue;}
+              const choices=Object.values(BETA_IMAGE_META).filter(meta=>meta.kind===kind&&meta.age===betaPortraitAge(age));
+              if(!choices.length)continue;
+              const score=(meta)=>used.get(meta.id)||0;
+              const lowest=Math.min(...choices.map(score));
+              const least=choices.filter(meta=>score(meta)===lowest);
+              const chosen=least[betaHash(String(state.gameId||'game')+':'+key)%least.length];
+              next[key]=chosen.id;
+              used.set(chosen.id,score(chosen)+1);
+          }
+          // 歷史名冊只保留對應，不計入目前在世人物的撞臉占用名額。
+          const archives=[...(state.retiredMinisters||[]).map(person=>({person,type:'minister'})),
+              ...(state.deceasedConsorts||[]).map(person=>({person,type:'consort'})),
+              ...(state.historicalConsorts||[]).flatMap(record=>(record.consorts||[]).map(person=>({person,type:'consort'})))];
+          for(const {person,type} of archives){
+              if(person?.id===null||person?.id===undefined)continue;
+              const key=betaPortraitKey(type,person.id);
+              const royal=type==='minister'?betaRoyalPersonForMinister(state,person):null;
+              if(royal){next[key]=betaRoyalPortraitId(state,next,royal,true);continue;}
+              const fixedTalent=type==='minister'&&person.specialId?'special_talent_'+person.specialId:null;
+              if(fixedTalent&&BETA_IMAGE_META[fixedTalent]){next[key]=fixedTalent;continue;}
+              if(next[key])continue;
+              const special=type==='consort'&&person.specialConsortId?'special_'+person.specialConsortId:null;
+              if(special&&BETA_IMAGE_META[special]){next[key]=special;continue;}
+              const kind=type==='consort'?'consort':Number(person.military||0)>Number(person.civil||0)?'military':'civil';
+              const age=type==='consort'?getConsortAge(person):Number(person.age)||30;
+              const choices=Object.values(BETA_IMAGE_META).filter(meta=>meta.kind===kind&&meta.age===betaPortraitAge(age));
+              if(choices.length)next[key]=choices[betaHash(String(state.gameId||'game')+':'+key)%choices.length].id;
+          }
+          return next;
+      };
+      const betaPortraitIdForPerson=(state,assignments,type,person)=>{
+          if(type==='minister'){
+              const royal=betaRoyalPersonForMinister(state,person);
+              if(royal)return betaRoyalPortraitId(state,assignments,royal,true);
+              const fixedTalent=person?.specialId?'special_talent_'+person.specialId:null;
+              if(fixedTalent&&BETA_IMAGE_META[fixedTalent])return fixedTalent;
+          }
+          return person?.id===undefined||person?.id===null?null:assignments?.[betaPortraitKey(type,person.id)]||null;
+      };
+      const betaPortraitCandidateId=(type,person)=>type==='consort'
+          ?(person?.personId??person?.id)
+          :person?.id;
+      // 尚未正式錄取的人物也先加入圖片分配；正式入朝／入宮後沿用相同人物 ID，因此不會換圖。
+      const betaStateWithPortraitCandidates=(state)=>{
+          if(!state)return state;
+          const ministers=[...(state.ministers||[])];
+          const ministerIds=new Set(ministers.map(person=>String(person.id)));
+          for(const person of state.pendingRecruitDraw?.candidates||[]){
+              if(person?.id===undefined||person?.id===null||ministerIds.has(String(person.id)))continue;
+              ministers.push(person);ministerIds.add(String(person.id));
+          }
+          const consorts=[...(state.consorts||[])];
+          const draft=state.pendingAnnualDraft;
+          const draftId=betaPortraitCandidateId('consort',draft);
+          if(draft&&draftId!==undefined&&draftId!==null&&!consorts.some(person=>String(person.id)===String(draftId))){
+              consorts.push({...draft,id:draftId,rank:draft.rank||'答應'});
+          }
+          return {...state,ministers,consorts};
+      };
+      const betaPortraitIdForCandidate=(state,prior,type,person)=>{
+          if(!person)return null;
+          const id=betaPortraitCandidateId(type,person);
+          if(id===undefined||id===null)return null;
+          const base=betaStateWithPortraitCandidates(state);
+          const extended=type==='consort'
+              ?{...base,consorts:[...(base.consorts||[]).filter(item=>String(item.id)!==String(id)),{...person,id,rank:person.rank||'答應'}]}
+              :{...base,ministers:[...(base.ministers||[]).filter(item=>String(item.id)!==String(id)),{...person,id}]};
+          return betaAllocatePortraits(extended,prior)[betaPortraitKey(type,id)]||null;
+      };
+      const BetaPortrait = React.memo(({portraitId,detail=false,variant='thumbnail',label='',onClick=null,className=''})=>{
+          const node=useRef(null);
+          // 頭貼交給瀏覽器原生 lazy-loading，避免父層選取狀態更新時先退回剪影再重新觀察。
+          const directAsset=detail||variant==='headshot';
+          const [visible,setVisible]=useState(directAsset);
+          const [failed,setFailed]=useState(false);
+          const meta=BETA_IMAGE_META[portraitId];
+          useEffect(()=>{setFailed(false);if(directAsset)setVisible(true);},[portraitId,directAsset]);
+          useEffect(()=>{
+              if(directAsset||visible)return;
+              const current=node.current;
+              if(!current)return;
+              if(!('IntersectionObserver' in window)){setVisible(true);return;}
+              const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setVisible(true);observer.disconnect();}},{rootMargin:'0px',threshold:0.01});
+              observer.observe(current);
+              return ()=>observer.disconnect();
+          },[directAsset,visible,portraitId]);
+          const asset=detail?meta?.portrait:(variant==='headshot'&&meta?.headshot?meta.headshot:meta?.thumbnail);
+          const src=meta&&visible&&!failed?betaAssetUrl(asset):BETA_SILHOUETTE;
+          return <img ref={node} src={src} alt={label||'人物立繪'} loading={detail?'eager':'lazy'} decoding="async" onError={()=>setFailed(true)}
+              onClick={onClick||undefined}
+              className={className+' beta-character-image '+(variant==='headshot'?'beta-headshot-image '+(meta?.kind?`beta-headshot-${meta.kind}`:''):'')+(onClick?' cursor-pointer':'')}
+              style={{objectFit:'contain'}}
+              title={failed?'人物圖片暫時無法載入，已使用預設剪影':label}/>;
+      });
+      const EmperorAvatar=({avatar,assets={},label='皇帝頭像',className=''})=>{
+          const src=emperorAvatarSrc(avatar,assets);
+          return src?<img src={src} alt={label} loading="lazy" decoding="async" className={`${className} emperor-avatar-image`} />:
+              <div className={`${className} emperor-avatar-placeholder`} aria-label={label}>👑</div>;
+      };

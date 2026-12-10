@@ -1,0 +1,83 @@
+# 大清帝國 SPA01 作業版
+
+這是從原始《大清帝國》遊戲獨立建立的作業專案。原始 repository 不會被此專案的提交、部署或 Firebase 設定修改。
+
+## 作業架構
+
+- SPA：Vite
+- UI：React 18
+- 身分驗證：Firebase Authentication（Google、Anonymous）
+- 資料庫：Cloud Firestore
+- 部署：Firebase Hosting
+- 本機資料：`localStorage` 自動存檔與匯入／匯出備份
+
+所有使用到的 Firebase 服務皆可在 Spark 免費方案使用。專案沒有 Cloud Functions、Cloud Storage 上傳或其他必須綁定 Blaze 帳單的功能。
+
+## 保留的遊戲內容
+
+治國、年度結算、官員與科舉、後宮、皇室、戰爭與戰役、外交、科技、事件、天災、挑戰模式、人物立繪、音效、開局動畫、本機存檔、備份匯出／匯入、五槽雲端存檔、排行榜及公告中心均保留。
+
+原本依賴 Google Apps Script、Google Drive、Google Sheets 與 Apps Script OAuth 的部分，已改由 Firebase Auth 與 Firestore 實作。
+
+## 本機執行
+
+需求：Node.js 18 或更新版本。
+
+```bash
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+未設定 `.env.local` 時，遊戲仍可使用本機存檔遊玩；Firebase 登入、雲端存檔、線上排行榜及公告資料會顯示為尚未設定。
+
+## 建立免費 Firebase 專案
+
+1. 在 Firebase Console 建立專案，不需要啟用 Google Analytics 或 Blaze 方案。
+2. 新增 Web App，將 Web App 設定填入 `.env.local`。
+3. Authentication → Sign-in method 啟用 `Google` 與 `Anonymous`。
+4. 建立 Firestore Database。測試／正式模式皆可，接著部署本專案的規則。
+5. 將 `.firebaserc.example` 複製為 `.firebaserc`，填入 Firebase project ID。
+6. 執行：
+
+```bash
+npm run verify
+npx firebase-tools login
+npx firebase-tools deploy --only firestore,hosting
+```
+
+Firebase Hosting 已設定所有未知路徑回到 `index.html`，符合 SPA 作業要求。
+
+## 公告管理員
+
+一般玩家無法自行取得公告管理權。先用 Google 登入一次，從 Authentication 找到該帳號的 UID，再由 Firebase Console 手動建立：
+
+```text
+admins/{UID}
+  enabled: true
+```
+
+Firestore Rules 禁止瀏覽器自行建立或修改 `admins` 文件。
+
+## 指令
+
+```bash
+npm run generate  # 將既有 React 片段組成 Vite JSX 入口
+npm run dev       # 本機開發伺服器
+npm run build     # 產生 dist/
+npm run verify    # 建置並檢查 SPA、Firebase 設定與素材
+npm run preview   # 預覽正式建置
+```
+
+## 目錄
+
+```text
+src/firebase/bridge.js   Firebase Auth／Firestore 相容資料層
+src/generated/           建置時產生的 React 與 CSS
+public/assets/            人物、音效與動畫素材
+*.html                    原遊戲 React 功能片段
+firestore.rules           存檔隔離、排行榜與公告權限
+firebase.json             Hosting SPA rewrite 與快取設定
+```
+
+詳細搬移對照請見 [docs/FIREBASE_MIGRATION.md](docs/FIREBASE_MIGRATION.md)。

@@ -1,0 +1,1018 @@
+        const CloudSavePanel = () => {
+            const formatTime=value=>{
+                if(!value)return '尚未同步';
+                const date=new Date(value);
+                return Number.isNaN(date.getTime())?String(value):date.toLocaleString('zh-TW',{hour12:false});
+            };
+            return <div className="fixed inset-0 z-[250] bg-black/80 flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="Google 帳號與五槽雲端存檔">
+              <div className="bg-stone-50 border-4 border-sky-700 rounded-xl shadow-2xl w-full max-w-5xl max-h-[92dvh] flex flex-col overflow-hidden">
+                <div className="screen-modal-header shrink-0 flex flex-wrap items-center gap-3 justify-between border-b bg-sky-50 p-4">
+                  <div><h3 className="text-xl sm:text-2xl font-bold text-sky-950">☁️ Google 帳號與五槽雲端存檔</h3><p className="text-xs text-sky-800 mt-1">未連結槽位的遊客存檔可離線遊玩；已連結的雲端遊戲會核對帳號與版本。</p></div>
+                  <button disabled={!!cloudOperation} onClick={()=>setShowCloudPanel(false)} className="rounded bg-stone-200 px-4 py-2 font-bold">關閉</button>
+                </div>
+                <div className="overflow-y-auto p-4 space-y-4">
+                  {cloudConfig.loading&&<div className="rounded border bg-white p-5 text-center">正在讀取雲端設定…</div>}
+                  {!cloudConfig.loading&&!cloudConfig.enabled&&<div className="rounded border border-amber-400 bg-amber-50 p-4 text-amber-950"><b>Firebase 雲端功能尚未設定</b><p className="text-sm mt-2">本機遊玩不受影響。部署者請依 <code>.env.example</code> 設定 <code>VITE_FIREBASE_*</code>，並在 Firebase Authentication 啟用 Google 與 Anonymous 登入。</p>{cloudConfig.error&&<p className="text-xs mt-2">{cloudConfig.error}</p>}</div>}
+                  {cloudConfig.enabled&&!cloudUser&&<div className="rounded-xl border bg-white p-6 flex flex-col items-center gap-4"><p className="text-sm text-stone-700">登入後可查看自己的五個 Firestore 槽位。未連結雲端的本機遊戲可以遊客模式遊玩；已連結槽位的遊戲必須登入原帳號並核對版本。</p><button disabled={cloudBusy} onClick={()=>beginCloudLogin('popup')} className="rounded bg-sky-700 text-white px-5 py-3 font-bold disabled:opacity-40">使用 Firebase Google 帳號登入</button>{cloudBusy&&<p className="text-sm text-sky-800">{cloudStatus}</p>}</div>}
+                  {cloudUser&&<>
+                    <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 flex flex-wrap items-center gap-3">
+                      {cloudUser.picture&&<img src={cloudUser.picture} alt="Google 帳號頭像" className="w-10 h-10 rounded-full" referrerPolicy="no-referrer"/>}
+                      <div className="mr-auto"><b className="text-sky-950">{cloudUser.name||'Google 玩家'}</b><p className="text-xs text-sky-800">{cloudUser.email||''}</p><p className="text-xs text-stone-600">{cloudStatus}{cloudSavedAt?`・最後同步 ${formatTime(cloudSavedAt)}`:''}</p></div>
+                      <button disabled={cloudBusy} onClick={refreshCloudPanel} className="rounded bg-white border border-sky-300 px-3 py-2 text-sm disabled:opacity-40">重新整理</button>
+                      <button disabled={cloudBusy} onClick={cloudLogout} className="rounded bg-stone-700 text-white px-3 py-2 text-sm disabled:opacity-40">登出</button>
+                    </div>
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                      <p className="flex flex-wrap items-center gap-2">{isGameStarted?`目前遊戲：${gameState.eraName}${gameState.year}年・${gameState.playerName}｜${currentSaveLocation}`:'選擇一個存檔讀取，或使用空白槽建立新遊戲。'}{isGameStarted&&<span className={`rounded px-2 py-1 text-xs font-bold ${cloudSyncUi.className}`}>{cloudSyncUi.label}</span>}</p>
+                      {isGameStarted&&<button onClick={handleDownloadBackup} className="rounded border border-amber-400 bg-white px-3 py-2 font-bold">下載本機備份</button>}
+                    </div>
+                    {cloudOperation&&<p role="status" className="rounded bg-sky-100 px-3 py-2 text-sm text-sky-950">{cloudOperation}</p>}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                      {cloudSlots.map(slot=>{
+                        const needsReview=slot.status==='review';
+                        const recoverable=slot.status==='recoverable';
+                        const active=isGameStarted&&!slot.empty&&!needsReview&&!recoverable&&Number(cloudSlot)===slot.slot&&
+                            cloudBinding?.slotIdentity===slot.slotIdentity&&cloudBinding?.userId===cloudUser.id;
+                        const originalBound=isGameStarted&&!slot.empty&&!needsReview&&!recoverable&&Number(cloudBinding?.slot)===slot.slot&&
+                            cloudBinding?.slotIdentity===slot.slotIdentity&&String(cloudBinding?.userId)===String(cloudUser.id);
+                        return <article key={slot.slot} className={`rounded-xl border-2 p-4 ${active?'border-emerald-600 bg-emerald-50':'border-stone-300 bg-white'}`}>
+                          <div className="flex items-start gap-3"><div className="rounded-full bg-sky-800 text-white w-9 h-9 flex items-center justify-center font-bold shrink-0">{slot.slot}</div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><b className="text-lg truncate">{needsReview?'需核對':slot.empty?'空白槽位':slot.name}</b>{recoverable&&<span className="rounded bg-amber-100 px-2 py-1 text-xs text-amber-950">可恢復到本機</span>}{(active||originalBound)&&<span className="rounded bg-emerald-700 text-white text-xs px-2 py-1">目前使用中</span>}{(active||originalBound)&&<span className={`rounded px-2 py-1 text-xs font-bold ${cloudSyncUi.className}`}>{cloudSyncUi.label}</span>}</div>
+                          {needsReview?<p className="text-sm text-amber-900 mt-2">{slot.error}</p>:slot.empty?<p className="text-sm text-stone-500 mt-2">尚未建立雲端存檔。</p>:<div className="text-sm text-stone-700 mt-2 space-y-1"><p><b>{slot.emperorName||'皇帝未記錄'}</b>・{slot.eraName||'年號未記錄'}{slot.year||1}年・{slot.unified?'已統一天下':'尚未統一'}</p><p>國庫 {Number(slot.treasury)||0}・官員 {Number(slot.ministerCount)||0}・后妃 {Number(slot.consortCount)||0}・後代 {Number(slot.descendantCount)||0}</p><p className="text-xs font-bold text-amber-900">{Number(slot.campaignRulesVersion)===CAMPAIGN_RULES_VERSION?'新版25關戰役制':'經典10國單戰制'}</p><p className="text-xs text-stone-500">更新：{formatTime(slot.updatedAt)}・遊戲編號 {String(slot.gameId||'未記錄').slice(0,16)}</p></div>}</div></div>
+                          {recoverable&&<p className="mt-2 text-sm text-amber-900">{slot.error}</p>}
+                          {!needsReview&&<div className="flex flex-wrap gap-2 mt-4">
+                            {recoverable?<button disabled={cloudBusy} onClick={()=>loadCloudSlot(slot)} className="rounded bg-indigo-700 text-white px-3 py-2 text-sm font-bold disabled:opacity-40">恢復到本機</button>:slot.empty?<><button disabled={cloudBusy} onClick={()=>createCloudGame(slot)} className="rounded bg-sky-800 text-white px-3 py-2 text-sm font-bold disabled:opacity-40">建立新遊戲</button>{isGameStarted&&!pendingCloudNewGameSlot&&!cloudBindingMatches(cloudBinding,gameState)&&<button disabled={cloudBusy} onClick={()=>saveCurrentToCloudSlot(slot)} className="rounded bg-emerald-700 text-white px-3 py-2 text-sm font-bold disabled:opacity-40">將目前進度存入</button>}</>:<><button disabled={cloudBusy} onClick={()=>loadCloudSlot(slot)} className="rounded bg-indigo-700 text-white px-3 py-2 text-sm font-bold disabled:opacity-40">讀取</button>{active&&<button disabled={cloudBusy} onClick={syncCloudNow} className="rounded bg-emerald-700 text-white px-3 py-2 text-sm font-bold disabled:opacity-40">{manualCloudSyncing?'同步中…':'立即同步'}</button>}{originalBound&&!active&&<button disabled={cloudBusy} onClick={()=>overwriteCloudSlotFromLocal(slot)} className="rounded bg-emerald-800 text-white px-3 py-2 text-sm font-bold disabled:opacity-40">以本機進度覆蓋雲端</button>}<button disabled={cloudBusy} onClick={()=>renameCloudSlot(slot)} className="rounded bg-amber-100 border border-amber-400 px-3 py-2 text-sm disabled:opacity-40">改名</button><button disabled={cloudBusy} onClick={()=>deleteCloudSlot(slot)} className="rounded bg-red-800 text-white px-3 py-2 text-sm disabled:opacity-40">刪除</button></>}
+                          </div>}
+                        </article>;
+                      })}
+                    </div>
+                  </>}
+                </div>
+              </div>
+            </div>;
+        };
+
+        const CloudGuardModal = () => {
+            if(!cloudGuard||!isGameStarted)return null;
+            const title=cloudGuard.type==='conflict'?'☁️ 雲端版本需要核對':cloudGuard.type==='login'?'🔐 請重新登入雲端帳號':'☁️ 雲端同步已暫停';
+            const overwriteTarget=cloudUser&&cloudBinding&&cloudSlots.find(slot=>!slot.empty&&slot.status!=='review'&&slot.status!=='recoverable'&&Number(slot.slot)===Number(cloudBinding.slot)&&slot.slotIdentity===cloudBinding.slotIdentity&&String(cloudBinding.userId)===String(cloudUser.id));
+            return <div className="fixed inset-0 z-[240] bg-stone-950/95 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="雲端遊戲暫停">
+              <div className="w-full max-w-lg overflow-hidden rounded-xl border-4 border-sky-700 bg-stone-50 shadow-2xl">
+                <div className="bg-sky-950 p-5 text-center text-white"><h2 className="font-serif text-2xl font-bold">{title}</h2><p className="mt-2 text-xs text-sky-200">為避免本機與雲端產生兩份不同進度，目前遊戲操作已鎖定。</p></div>
+                <div className="p-5"><p className="whitespace-pre-wrap text-sm leading-7 text-stone-800">{cloudGuard.message}</p><p className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">本機即時存檔仍會保留。重新同步＝把本機上傳到原槽位；檢查雲端槽位＝只開啟清單、不會改資料；下載本機備份＝選用匯出，也不會同步。</p></div>
+                <div className="grid gap-2 border-t bg-white p-4 sm:grid-cols-2">
+                  {cloudGuard.type==='sync'&&cloudToken&&<button disabled={cloudBusy} onClick={retryCloudGuard} className="rounded bg-emerald-700 px-4 py-3 font-bold text-white disabled:opacity-40">重新同步</button>}
+                  {cloudGuard.type==='conflict'&&overwriteTarget&&<button disabled={cloudBusy} onClick={()=>overwriteCloudSlotFromLocal(overwriteTarget)} className="rounded bg-emerald-800 px-4 py-3 font-bold text-white disabled:opacity-40">以本機進度覆蓋雲端</button>}
+                  <button onClick={()=>setShowCloudPanel(true)} className="rounded bg-sky-700 px-4 py-3 font-bold text-white">{cloudGuard.type==='login'?'登入／切換帳號':'檢查雲端槽位'}</button>
+                  <button onClick={handleDownloadBackup} className="rounded bg-indigo-700 px-4 py-3 font-bold text-white">下載本機備份</button>
+                </div>
+              </div>
+            </div>;
+        };
+
+        const AppLoadingScreen=({message='正在準備遊戲…'})=><div className="fixed inset-0 z-[300] flex flex-col items-center justify-center gap-4 bg-amber-50 text-amber-950" role="status" aria-live="polite">
+            <div className="h-12 w-12 animate-spin rounded-full border-4 border-amber-200 border-t-red-900"></div>
+            <h2 className="font-serif text-2xl font-bold">大清帝國載入中</h2>
+            <p className="px-6 text-center text-sm">{message}</p>
+        </div>;
+
+        const TransitionScreen = () => (
+          <div className="fixed inset-0 bg-red-900 z-50 flex flex-col items-center justify-center text-amber-100 animate-in fade-in duration-1000">
+              <h2 className="text-6xl font-serif font-bold mb-4 animate-pulse">{gameState.eraName}{gameState.year + 1}年</h2>
+              <p className="text-xl opacity-80">歲月如梭，國運昌隆</p>
+              <div className="mt-8 animate-spin rounded-full h-12 w-12 border-b-2 border-amber-100"></div>
+          </div>
+        );
+
+        const ConsortVisitTransition = () => {
+            if(!consortVisitTransition)return null;
+            const visit=consortVisitTransition.mode==='visit';
+            if(!visit)return <div className="fixed inset-0 bg-pink-900/95 z-[220] flex flex-col items-center justify-center text-pink-100 p-4 text-center" role="dialog" aria-modal="true" aria-label="翻牌子">
+                <div className="consort-intimacy-heart"><Heart /></div>
+                <h2 className="text-3xl sm:text-4xl font-serif font-bold mt-5">紅燭高照，共度良宵……</h2>
+            </div>;
+            return <div className="consort-transition fixed inset-0 z-[220] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="探望孕妃">
+                <div className="consort-lantern consort-lantern-left">🏮</div><div className="consort-lantern consort-lantern-right">🏮</div>
+                <div className="relative z-10 text-center w-full max-w-md">
+                    <p className="text-amber-200 tracking-[.35em] text-sm mb-3">移駕寢宮</p>
+                    <h2 className="text-3xl sm:text-4xl font-serif font-bold text-amber-50 mb-7">前往探望孕妃</h2>
+                    <div className="consort-visit-panel">
+                        <div className="text-5xl mb-3">🌙</div>
+                        <div className="flex justify-center mb-3">{renderAvatar(consortVisitTransition.name,consortVisitTransition.avatar)}</div>
+                        <p className="text-2xl font-serif font-bold text-red-950">{consortVisitTransition.title}{consortVisitTransition.rank}</p>
+                        <p className="text-stone-700 mt-1">{consortVisitTransition.name}</p>
+                        <p className="text-sm text-rose-800 mt-4">宮燈引路，前往寢宮探望。</p>
+                    </div>
+                    <p className="text-amber-100/80 text-sm mt-7">稍候片刻……</p>
+                </div>
+            </div>;
+        };
+
+        const SpecialConsortRevealModal = () => {
+            const reveal=specialConsortReveal;
+            useEffect(()=>{
+                if(!reveal||reduceMotion)return;
+                const timer=setTimeout(()=>setSpecialConsortReveal(null),reveal.rarity==='legendary'?3000:2000);
+                return ()=>clearTimeout(timer);
+            },[reveal,reduceMotion]);
+            if(!reveal)return null;
+            const legendary=reveal.rarity==='legendary';
+            return <div className={`special-consort-reveal ${legendary?'is-legendary':'is-historical'} ${reduceMotion?'is-still':''}`} role="dialog" aria-modal="true" aria-label={`特殊佳人 ${reveal.name} 登場`}>
+                <button type="button" className="absolute right-4 top-4 rounded border border-amber-300 px-4 py-2 text-amber-50 font-bold" onClick={()=>setSpecialConsortReveal(null)}>跳過動畫</button>
+                <div className="special-consort-reveal-card">
+                    <p className="text-amber-200 tracking-[.3em] text-sm">{legendary?'傳奇佳人':'歷史佳人'}・初見</p>
+                    <BetaPortrait detail portraitId={`special_${reveal.id}`} label={reveal.name} className="special-consort-reveal-art" />
+                    <h2 className="font-serif text-3xl text-amber-50 font-bold">{reveal.name}</h2>
+                    <p className="text-amber-100/80 text-sm">佳人候選已鎖定，請決定是否納入後宮。</p>
+                    {reduceMotion&&<button type="button" className="mt-3 rounded bg-amber-600 px-5 py-2 text-white font-bold" onClick={()=>setSpecialConsortReveal(null)}>繼續</button>}
+                </div>
+            </div>;
+        };
+
+        const RecruitRevealModal = () => {
+            const results=Array.isArray(recruitReveal?.results)?recruitReveal.results:[];
+            const hasResults=results.length>0;
+            const [phase,setPhase]=useState(()=>reduceMotion?'revealed':'covered');
+            const flipHalfMs=340;
+            const revealed=phase==='revealed';
+            useEffect(()=>{
+                if(!hasResults||phase==='revealed')return;
+                const isCovered=phase==='covered';
+                const nextPhase=isCovered?'flipping':'revealed';
+                const timer=setTimeout(()=>setPhase(current=>current===phase?nextPhase:current),isCovered?450:2*flipHalfMs);
+                return ()=>clearTimeout(timer);
+            },[hasResults,phase]);
+            useEffect(()=>{if(hasResults&&revealed)cueRecruitReveal();},[hasResults,revealed]);
+            useEffect(()=>{if(reduceMotion)setPhase('revealed');},[reduceMotion]);
+            if(!hasResults)return null;
+            const finish=()=>{
+                const isTen=results.length>1;
+                setRecruitReveal(null);
+                if(isTen)setCurrentView('RECRUIT');
+            };
+            return <div className="fixed inset-0 z-[215] bg-stone-950/90 flex items-center justify-center p-2 sm:p-4" role="dialog" aria-modal="true" aria-label={recruitReveal.title||'金榜揭曉'}>
+                <div className="recruit-reveal-shell w-full max-w-5xl max-h-[96dvh] flex flex-col overflow-hidden rounded-xl border-4 border-double border-amber-500 shadow-2xl">
+                    <div className="shrink-0 text-center px-4 pt-4 pb-3 border-b border-amber-500/40">
+                        <p className="text-xs tracking-[.35em] text-amber-300">禮部呈榜</p>
+                        <h2 className="font-serif text-2xl sm:text-3xl font-bold text-amber-50 mt-1">{recruitReveal.title||'金榜揭曉'}</h2>
+                        <p className="text-sm text-amber-100/75 mt-1">{results.length>1?'十張殿試名帖將同時自動揭曉':'殿試名帖將自動揭曉本次錄取人才'}</p>
+                    </div>
+                    <div className={`recruit-reveal-grid min-h-0 flex-1 overflow-y-auto p-3 sm:p-5 grid gap-3 ${results.length>1?'is-ten':'is-single-grid place-items-center'} ${phase==='flipping'?'is-flipping':''}`} style={{'--recruit-flip-half':`${flipHalfMs}ms`}}>
+                        {results.map((person,index)=>{
+                            const id=person.id??`${person.name}-${index}`;
+                            const rarity=person.rarity==='legendary'?'legendary':person.specialId?'historical':'common';
+                            return <div key={id} className={`recruit-flip-card ${results.length===1?'is-single':''}`} aria-label={revealed?`${person.name}已揭曉`:`第${index+1}張名帖等待揭曉`} aria-live="polite">
+                                {!revealed&&<span className="recruit-flip-face recruit-flip-back"><b>殿試名帖</b><span>第 {index+1} 名</span><small>即將揭曉</small></span>}
+                                {phase!=='covered'&&<span className={`recruit-flip-face recruit-flip-front rarity-${rarity}`} aria-hidden={!revealed}>
+                                        <BetaPortrait detail={results.length===1} variant={results.length===1?'thumbnail':'headshot'} portraitId={betaPortraitIdForCandidate(gameState,betaPortraitAssignments,'minister',person)} label={person.name} className={`${results.length===1?'w-36 h-48 rounded-lg border border-amber-300':'recruit-card-headshot'} shrink-0`} />
+                                        <b className="text-lg leading-tight mt-1">{person.name}</b>
+                                        <span className="text-[11px] font-bold">{person.rarityLabel||'普通人才'}・{person.recruitType||'人才'}</span>
+                                        <span className="text-xs mt-1"><em className="text-blue-700 not-italic font-bold">文 {Math.round(Number(person.civil)||0)}</em>　<em className="text-red-700 not-italic font-bold">武 {Math.round(Number(person.military)||0)}</em></span>
+                                        <span className="text-[11px]">忠 {Math.round(Number(person.loyalty)||0)}・資 {Math.round(Number(person.aptitude)||0)}・{person.age}歲</span>
+                                        {person.specialId&&<small className="mt-1 line-clamp-2">★ {getMinisterSkillText(person)}</small>}
+                                </span>}
+                            </div>;
+                        })}
+                    </div>
+                    <div className="shrink-0 border-t border-amber-500/40 bg-stone-950/95 p-3 flex flex-wrap justify-center gap-2">
+                        {revealed
+                            ? <button onClick={finish} className="px-6 py-2 rounded bg-red-900 text-amber-50 font-bold">{results.length>1?'前往挑選人才':'收入朝中'}</button>
+                            : <button onClick={()=>setPhase('revealed')} className="px-4 py-2 rounded bg-stone-700 text-white">跳過動畫</button>}
+                    </div>
+                </div>
+            </div>;
+        };
+
+        const AchievementModal = () => (
+            <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 animate-in fade-in">
+                <div className="bg-stone-100 p-6 rounded-lg max-w-lg w-full border-4 border-yellow-600 shadow-2xl relative max-h-[80vh] overflow-y-auto">
+                    <button onClick={() => setShowAchievements(false)} className="screen-icon-close text-gray-500 hover:text-gray-800" aria-label="關閉成就"><XCircle/></button>
+                    <h3 className="text-2xl font-bold mb-6 text-yellow-900 font-serif text-center flex items-center justify-center gap-2"><Award/> 帝王成就錄</h3>
+                    <div className="space-y-3">
+                        {ACHIEVEMENTS.map(ach => {
+                            const isUnlocked = (gameState.unlockedAchievements || []).includes(ach.id);
+                            return (
+                                <div key={ach.id} className={`p-4 rounded border flex items-center justify-between ${isUnlocked ? 'bg-yellow-50 border-yellow-400' : 'bg-gray-100 border-gray-300 opacity-70'}`}>
+                                    <div className="flex items-center gap-3">
+                                        {isUnlocked ? <Unlock/> : <Lock/>}
+                                        <div>
+                                            <h4 className={`font-bold ${isUnlocked ? 'text-yellow-900' : 'text-gray-600'}`}>{ach.name}</h4>
+                                            <p className="text-xs text-gray-500">{ach.desc}</p>
+                                        </div>
+                                    </div>
+                                    {isUnlocked && <div className="text-xs bg-yellow-200 text-yellow-800 px-2 py-1 rounded font-bold">稱號：{ach.title}</div>}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
+        );
+
+        const LeaderboardModal = () => {
+            const tabs = [
+                ...(leaderboardMode==='challenge'?[{id:'MERIT',label:'挑戰總榜',active:'bg-red-800 text-white'}]:[]),
+                {id:'WORLD', label:'萬世一統', active:'bg-yellow-600 text-white'},
+                {id:'MINISTER', label:'國士無雙', active:'bg-blue-600 text-white'},
+                {id:'CHILD', label:'龍子龍孫', active:'bg-pink-600 text-white'},
+                {id:'MONEY', label:'富甲天下', active:'bg-emerald-700 text-white'},
+                {id:'CONSORT', label:'後宮佳麗', active:'bg-rose-600 text-white'},
+                {id:'DESCENDANT', label:'子孫滿堂', active:'bg-violet-700 text-white'},
+                {id:'REIGN', label:'在位最久', active:'bg-stone-700 text-white'}
+            ];
+            const sortedData = leaderboardData.filter(entry => {
+                if (leaderboardTab === 'MERIT') return Number(entry.challengePoints||0)>0&&Number(entry.challengeTotalScore||0)>0;
+                if (leaderboardTab === 'WORLD') return entry.gameWon;
+                if (leaderboardTab === 'MINISTER') return Number(entry.maxMinisterScore || 0) > 0 && !isRoyalChildMinister({name: entry.maxMinisterName});
+                if (leaderboardTab === 'CHILD') return Number(entry.maxChildScore || 0) > 0;
+                if (leaderboardTab === 'MONEY') return Number(entry.maxTreasury || 0) > 0;
+                if (leaderboardTab === 'CONSORT') return Number(entry.maxConsortCount || 0) > 0;
+                if (leaderboardTab === 'DESCENDANT') return Number(entry.maxDescendantCount || 0) > 0;
+                return Number(entry.years || 0) > 0;
+            }).sort((a, b) => {
+                const unifiedYears=entry=>leaderboardRulesVersion===CAMPAIGN_RULES_VERSION
+                    ?(entry.dynastyWinYears||9999):(entry.winYears||entry.years||9999);
+                const challengeTie=leaderboardMode==='challenge'?((b.challengePoints||0)-(a.challengePoints||0)):0;
+                if (leaderboardTab === 'MERIT') return (b.challengeTotalScore||0)-(a.challengeTotalScore||0) ||
+                    (b.challengeProgress||0)-(a.challengeProgress||0) ||
+                    (b.challengeDevelopmentScore||0)-(a.challengeDevelopmentScore||0) ||
+                    (b.challengePoints||0)-(a.challengePoints||0) ||
+                    (a.years||0)-(b.years||0) || a.timestamp-b.timestamp;
+                if (leaderboardTab === 'MINISTER') return (b.maxMinisterScore || 0) - (a.maxMinisterScore || 0) || challengeTie || a.timestamp-b.timestamp;
+                if (leaderboardTab === 'CHILD') return (b.maxChildScore || 0) - (a.maxChildScore || 0) || challengeTie || a.timestamp-b.timestamp;
+                if (leaderboardTab === 'MONEY') return (b.maxTreasury || 0) - (a.maxTreasury || 0) || challengeTie || a.timestamp - b.timestamp;
+                if (leaderboardTab === 'CONSORT') return (b.maxConsortCount || 0) - (a.maxConsortCount || 0) || challengeTie || a.timestamp - b.timestamp;
+                if (leaderboardTab === 'DESCENDANT') return (b.maxDescendantCount || 0) - (a.maxDescendantCount || 0) || challengeTie || a.timestamp - b.timestamp;
+                if (leaderboardTab === 'REIGN') return (b.years || 0) - (a.years || 0) || challengeTie || a.timestamp - b.timestamp;
+                const yearsA = unifiedYears(a);
+                const yearsB = unifiedYears(b);
+                if (yearsA !== yearsB) return yearsA - yearsB;
+                return challengeTie || a.timestamp - b.timestamp;
+            }).slice(0, 20);
+            const columnLabel = {
+                MERIT:'挑戰總分',
+                WORLD:'統一年數', MINISTER:'最強臣子', CHILD:'最強皇子',
+                MONEY:'最高國庫', CONSORT:'最多嬪妃', DESCENDANT:'最多子女', REIGN:'在位年數'
+            }[leaderboardTab];
+            const formatScorePart=value=>Number(value||0).toLocaleString('zh-TW',{maximumFractionDigits:1});
+            const renderValue = entry => {
+                const winYears=leaderboardRulesVersion===CAMPAIGN_RULES_VERSION?(entry.dynastyWinYears||entry.years):(entry.winYears||entry.years);
+                if (leaderboardTab === 'MERIT') return `${entry.challengeTotalScore||0}分・${entry.challengeProgress||0}/${entry.challengeTotalStages||(leaderboardRulesVersion===CAMPAIGN_RULES_VERSION?25:10)}關・${entry.years||0}年`;
+                if (leaderboardTab === 'WORLD') return `${winYears}年`;
+                if (leaderboardTab === 'MINISTER') return `${entry.maxMinisterName || '?'}(${entry.maxMinisterScore || 0})`;
+                if (leaderboardTab === 'CHILD') return `${entry.maxChildName || '?'}(${entry.maxChildScore || 0})`;
+                if (leaderboardTab === 'MONEY') return `${Number(entry.maxTreasury || 0).toLocaleString()}兩`;
+                if (leaderboardTab === 'CONSORT') return `${entry.maxConsortCount || 0}人`;
+                if (leaderboardTab === 'DESCENDANT') return `${entry.maxDescendantCount || 0}人`;
+                return `${entry.years || 0}年`;
+            };
+            const myStanding = leaderboardMine?.[leaderboardTab] || null;
+
+            const allScoreSummary=entry=>[
+                ...(leaderboardMode==='challenge'?[
+                    `挑戰總分：${entry.challengeTotalScore||0}（難度×${Number(entry.challengeMultiplier||1).toFixed(2)}）`,
+                    `挑戰：${entry.challengeTier||challengeTierOf(entry.challengePoints).label}（${entry.challengePoints||0}分）`,
+                    `進度：${entry.challengeProgress||0}/${entry.challengeTotalStages||(leaderboardRulesVersion===CAMPAIGN_RULES_VERSION?25:10)}關（${formatScorePart(entry.challengeProgressScore)}分）`,
+                    `生存：${entry.years||0}年（${formatScorePart(entry.challengeSurvivalScore)}分，30年封頂）`,
+                    `發展：${formatScorePart(entry.challengeDevelopmentScore)}/60分`,
+                    `發展分項：國庫${formatScorePart(entry.challengeTreasuryScore)}・人口${formatScorePart(entry.challengePopulationScore)}・軍力${formatScorePart(entry.challengeArmyScore)}・治理${formatScorePart(entry.challengeGovernanceScore)}`,
+                    `發展峰值：人口${formatPopulation(entry.challengeMaxPopulation||0)}萬・軍力${Number(entry.challengeMaxArmy||0).toLocaleString()}千・民心${entry.challengeMaxStability||0}・科技${entry.challengeMaxTechCount||0}/17`,
+                    `統一獎勵：${entry.challengeVictoryBonus||0}分`
+                ]:[]),
+                `統一：${entry.gameWon?`${leaderboardRulesVersion===CAMPAIGN_RULES_VERSION?(entry.dynastyWinYears||entry.years):(entry.winYears||entry.years)}年`:'未統一'}`,
+                ...(leaderboardRulesVersion===CAMPAIGN_RULES_VERSION?[
+                    ...(leaderboardMode==='challenge'?[]:[`戰役進度：${entry.campaignCompletedStages||0}/${CAMPAIGN_TOTAL_STAGES}`]),
+                    `主動戰果：${entry.campaignAttackWins||0}勝／${entry.campaignDraws||0}和／${entry.campaignAttackLosses||0}敗`,
+                    `前線防守：${entry.campaignDefenseWins||0}勝／退守${entry.campaignFrontLosses||0}次`,
+                    `戰役傷亡：${Number(entry.campaignCasualties||0).toLocaleString()}千`
+                ]:[]),
+                `最強臣子：${entry.maxMinisterName||'無'}（${entry.maxMinisterScore||0}）`,
+                `最強皇嗣：${entry.maxChildName||'無'}（${entry.maxChildScore||0}）`,
+                `最高國庫：${Number(entry.maxTreasury||0).toLocaleString()}兩`,
+                `最多嬪妃：${entry.maxConsortCount||0}人`,
+                `最多子女：${entry.maxDescendantCount||0}人`,
+                `在位：${entry.years||0}年`
+            ];
+            const recordChallengeSummary=entry=>leaderboardMode==='challenge'
+                ?CHALLENGE_DEBUFFS.flatMap(item=>{const rank=Number(entry.challengeConfig?.[item.id])||0;return rank?[`${item.name}${['Ⅰ','Ⅱ','Ⅲ'][rank-1]}：${item.description}`]:[]}) : [];
+            const leaderboardAvatar=entry=>{
+                const id=String(entry.gameId||''),kind=String(entry.avatarKind||'');
+                const cacheKey=`${leaderboardMode}:${leaderboardRulesVersion}:${leaderboardConsortRulesVersion}:${id}`;
+                if(id&&id===String(gameState.gameId||''))return <EmperorAvatar avatar={gameState.emperorAvatar} assets={gameState.emperorAvatarAssets} label={`${entry.name||'玩家'}頭像`} className="w-28 h-28 rounded-xl border-2 border-amber-400"/>;
+                if(kind==='custom'){
+                    const value=leaderboardAvatarCache[cacheKey];
+                    if(value)return <img src={value} alt={`${entry.name||'玩家'}頭像`} className="w-28 h-28 rounded-xl border-2 border-amber-400 object-cover bg-amber-50"/>;
+                    return <div className="w-28 h-28 rounded-xl border-2 border-amber-300 bg-amber-50 flex items-center justify-center text-center text-xs text-stone-500 px-2">{leaderboardAvatarLoading[cacheKey]?'頭像讀取中…':leaderboardAvatarErrors[cacheKey]||'尚無頭像'}</div>;
+                }
+                if((kind==='builtin'||kind==='royal')&&entry.avatarValue)return <EmperorAvatar avatar={{kind,id:entry.avatarValue}} label={`${entry.name||'玩家'}頭像`} className="w-28 h-28 rounded-xl border-2 border-amber-400"/>;
+                return <div className="w-28 h-28 rounded-xl border-2 border-amber-300 bg-amber-50 flex items-center justify-center text-4xl">👑</div>;
+            };
+
+            return (
+            <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-2 sm:p-4 animate-in fade-in">
+                <div className="bg-stone-100 rounded-lg max-w-6xl w-full text-left border-4 border-yellow-600 shadow-2xl relative h-[92dvh] flex flex-col overflow-hidden">
+                    <div className="shrink-0 p-4 pb-2 bg-stone-100">
+                        <div className="flex items-center gap-2 border-b border-yellow-300 pb-2 mb-3">
+                            <h3 className="text-2xl font-bold text-yellow-900 font-serif text-center flex-1 flex items-center justify-center gap-2"><Trophy/> {leaderboardMode==='challenge'?'挑戰模式排行榜':'世界排行榜'}</h3>
+                            <button onClick={() => setShowLeaderboard(false)} className="text-gray-500 hover:text-gray-800 p-1 rounded-full bg-white shadow" aria-label="關閉排行榜"><XCircle/></button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 max-w-sm mx-auto mb-3"><button onClick={()=>{setLeaderboardTab('WORLD');fetchLeaderboard('standard');}} className={`rounded py-2 text-xs font-bold ${leaderboardMode==='standard'?'bg-blue-800 text-white':'bg-stone-200'}`}>一般排行榜</button><button onClick={()=>{setLeaderboardTab('MERIT');fetchLeaderboard('challenge');}} className={`rounded py-2 text-xs font-bold ${leaderboardMode==='challenge'?'bg-red-800 text-white':'bg-stone-200'}`}>挑戰排行榜</button></div>
+                        <div className="grid grid-cols-2 gap-2 max-w-sm mx-auto mb-3"><button onClick={()=>fetchLeaderboard(leaderboardMode,CAMPAIGN_RULES_VERSION)} className={`rounded py-2 text-xs font-bold ${leaderboardRulesVersion===CAMPAIGN_RULES_VERSION?'bg-amber-700 text-white':'bg-stone-200'}`}>新版25關戰役制</button><button onClick={()=>fetchLeaderboard(leaderboardMode,0)} className={`rounded py-2 text-xs font-bold ${leaderboardRulesVersion===0?'bg-stone-700 text-white':'bg-stone-200'}`}>經典10國單戰制</button></div>
+                        <div className="grid grid-cols-2 gap-2 max-w-sm mx-auto mb-3"><button onClick={()=>fetchLeaderboard(leaderboardMode,leaderboardRulesVersion,SPECIAL_CONSORT_RULES_VERSION)} className={`rounded py-2 text-xs font-bold ${leaderboardConsortRulesVersion===SPECIAL_CONSORT_RULES_VERSION?'bg-pink-800 text-white':'bg-stone-200'}`}>特殊妃子 V2</button><button onClick={()=>fetchLeaderboard(leaderboardMode,leaderboardRulesVersion,0)} className={`rounded py-2 text-xs font-bold ${leaderboardConsortRulesVersion===0?'bg-stone-700 text-white':'bg-stone-200'}`}>舊版妃子規則</button></div>
+                        <p className="text-xs text-center text-stone-500 mb-3">{leaderboardMode==='challenge'?'挑戰總分＝（進度＋生存＋發展＋統一獎勵）×難度倍率；生存分30年封頂。新版與經典制分開排名。':leaderboardRulesVersion===CAMPAIGN_RULES_VERSION?'新版與經典制紀錄分開；統一年數使用王朝累計年份。':'經典制排行榜不與25關戰役制混排。'}</p>
+                        <div className="flex gap-2 overflow-x-auto justify-start sm:justify-center pb-1">
+                            {tabs.map(tab => <button key={tab.id} onClick={()=>setLeaderboardTab(tab.id)}
+                                className={`px-3 py-2 text-xs rounded whitespace-nowrap ${leaderboardTab===tab.id?tab.active:'bg-gray-200'}`}>{tab.label}</button>)}
+                        </div>
+                    </div>
+                    <div className="min-h-0 flex-1 overflow-auto px-2 sm:px-4 py-2 overscroll-contain">
+                    {isLeaderboardLoading ? (
+                        <div className="text-center py-8 text-gray-500 flex flex-col items-center">
+                            <Loader className="animate-spin mb-2"/> 讀取中...
+                        </div>
+                    ) : leaderboardError ? (
+                        <div className="text-center py-5 text-red-700 text-sm">讀取失敗：{leaderboardError}<div className="mt-3"><button onClick={()=>fetchLeaderboard(leaderboardMode,leaderboardRulesVersion)} className="bg-blue-800 text-white px-4 py-2 rounded">重新載入</button></div></div>
+                    ) : (
+                      <div className="min-w-[850px] border border-stone-300 rounded-lg overflow-hidden bg-white">
+                          <div className="grid grid-cols-12 gap-2 font-bold text-xs text-white bg-slate-800 p-3 sticky top-0 z-10">
+                              <div className="col-span-1 text-center">排名</div><div className="col-span-2">帝號</div><div className="col-span-2">年號</div><div className="col-span-2 text-center">在位年數</div><div className="col-span-3 text-right">{columnLabel}</div><div className="col-span-2 text-center">詳細</div>
+                          </div>
+                          {sortedData.length === 0 ? <div className="text-center text-gray-500 py-8">暫無紀錄</div> : sortedData.map((entry, idx) => {
+                              const expanded=String(leaderboardExpandedId)===String(entry.gameId);
+                              return <div key={entry.gameId||idx} className={`${String(entry.gameId)===String(gameState.gameId)?'ring-2 ring-inset ring-blue-500 bg-blue-50':idx < 3 ? 'bg-yellow-100 text-yellow-900' : idx%2?'bg-stone-50':'bg-white'}`}>
+                                  <div className="grid grid-cols-12 gap-2 text-sm p-3 items-center border-b border-stone-200">
+                                      <div className="col-span-1 text-center font-bold">{idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}</div>
+                                      <div className="col-span-2 font-bold truncate" title={entry.name}>{entry.name}</div>
+                                      <div className="col-span-2 truncate">{entry.eraName||'—'}</div>
+                                      <div className="col-span-2 text-center">{entry.years||0}年</div>
+                                      <div className="col-span-3 text-right font-mono text-xs">{renderValue(entry)}</div>
+                                      <div className="col-span-2 text-center"><button onClick={()=>toggleLeaderboardDetails(entry)} className="rounded bg-stone-200 hover:bg-stone-300 px-3 py-1 text-xs font-bold">{expanded?'收起':'查看詳情'}</button></div>
+                                  </div>
+                                  {expanded&&<div className="flex gap-4 items-start p-3 bg-[#fffdf5] border-b border-amber-200">{leaderboardAvatar(entry)}<div className="flex-1"><div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{allScoreSummary(entry).map((text,index)=><div key={index} className="rounded border border-amber-200 bg-white px-3 py-2 text-xs">{text}</div>)}</div>{recordChallengeSummary(entry).length>0&&<div className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-950"><b>挑戰條件：</b>{recordChallengeSummary(entry).join('；')}</div>}</div></div>}
+                              </div>;
+                          })}
+                      </div>
+                    )}
+                    </div>
+                    <div className="shrink-0 border-t border-yellow-300 bg-[#fffdf5] p-3 shadow-[0_-2px_8px_rgba(0,0,0,.08)]">
+                        <div className="rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-sm flex items-center justify-between gap-3">
+                            <div><b className="text-blue-950">我的排名</b><div className="text-xs text-blue-800">{isLeaderboardLoading?'正在更新排行榜…':myStanding?`第 ${myStanding.rank} 名`:'目前尚無此榜成績'}</div></div>
+                            <div className="text-right font-bold text-blue-950 text-xs">{myStanding?renderValue(myStanding.record):'—'}</div>
+                        </div>
+                        <button onClick={()=>fetchLeaderboard(leaderboardMode,leaderboardRulesVersion)} className="mt-2 w-full text-sm bg-stone-200 py-2 rounded hover:bg-stone-300">重新整理排行榜</button>
+                    </div>
+                </div>
+            </div>
+            );
+        };
+
+        const TutorialModal = () => {
+            if (!activeTutorial) return null;
+            const content = TUTORIAL_CONTENT[activeTutorial];
+            if (!content) return null;
+            return (
+                <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 animate-in fade-in">
+                    <div className="bg-[#fffdf5] rounded-lg max-w-md w-full max-h-[90dvh] text-left border-4 border-yellow-600 shadow-2xl relative flex flex-col overflow-hidden">
+                        <div className="absolute -top-6 -left-6"><div className="bg-yellow-600 text-white p-3 rounded-full shadow-lg border-4 border-[#fffdf5]"><HelpCircle/></div></div>
+                        <h3 className="shrink-0 text-2xl font-bold mx-6 mt-6 mb-3 text-yellow-900 font-serif pl-8 border-b border-yellow-200 pb-2">{content.title}</h3>
+                        <div className="min-h-0 flex-1 overflow-y-auto px-6"><p className="text-stone-800 pb-4 leading-relaxed whitespace-pre-line text-sm">{content.desc}</p></div>
+                        <div className="shrink-0 flex justify-end p-4 border-t border-yellow-200 bg-[#fffdf5]"><button onClick={() => setActiveTutorial(null)} className="bg-yellow-600 text-white px-8 py-2 rounded font-bold hover:bg-yellow-700 shadow-md transition-transform hover:scale-105">朕知道了</button></div>
+                    </div>
+                </div>
+            );
+        };
+
+        const DeathModal = () => {
+            if (!deathEvent) return null;
+            return (
+              <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 animate-in zoom-in duration-500">
+                  <div className="bg-stone-900 border-2 border-gray-600 p-8 rounded-lg max-w-md w-full text-center text-gray-200 shadow-2xl">
+                      <Snowflake/>
+                      <h2 className="text-3xl font-bold mb-4 font-serif text-white">後宮哀報</h2>
+                      <p className="text-lg mb-6">{deathEvent.join('、')}<br/><span className="text-sm text-gray-400 mt-2 block">因遭冷落，鬱鬱寡歡，已服毒自盡。</span></p>
+                      <button onClick={() => setDeathEvent(null)} className="bg-gray-700 text-white px-6 py-2 rounded hover:bg-gray-600 transition">朕知道了...</button>
+                  </div>
+              </div>
+            );
+        };
+
+        const RetentionPetitionModal = () => {
+            const plan=gameState.pendingRetirementPlan;
+            if(!plan)return null;
+            const waiting=plan.ids.map(id=>gameState.ministers.find(m=>String(m.id)===String(id))).filter(Boolean);
+            const decisions=plan.decisions||{};
+            const cost=waiting.filter(m=>decisions[String(m.id)]==='retain').length*MINISTER_RETENTION_COST;
+            const allDecided=waiting.length>0 && waiting.every(m=>decisions[String(m.id)]);
+            return <div className="fixed inset-0 z-[180] bg-black/85 flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="老臣乞骸骨全部裁決">
+                <div className="bg-[#fff8e8] border-4 border-amber-700 rounded-xl shadow-2xl max-w-2xl w-full p-4 md:p-6 text-stone-900 max-h-[94vh] flex flex-col">
+                  <div className="text-center"><p className="text-xs text-amber-900 tracking-widest">吏部呈奏・一次裁決</p><h2 className="font-serif text-2xl font-bold text-red-950">📜 老臣乞骸骨</h2>
+                    <p className="text-sm text-stone-600 mt-2">本年有 {waiting.length} 位老臣年滿七十；直接替每人選擇慰留或致仕，毋須排序。</p></div>
+                  <div className="bg-amber-100 border border-amber-300 rounded p-3 my-3 grid grid-cols-2 gap-2 text-sm"><div>國庫餘額：<b>{gameState.treasury.toLocaleString()} 兩</b></div><div>慰留支出：<b>{cost.toLocaleString()} 兩</b></div><div>裁決後餘額：<b>{(gameState.treasury-cost).toLocaleString()} 兩</b></div><div>尚未決定：<b>{waiting.filter(m=>!decisions[String(m.id)]).length} 人</b></div></div>
+                  <div className="overflow-y-auto space-y-2 flex-1 min-h-0">
+                    {waiting.map(m=>{
+                        const id=String(m.id),posts=careerPostsOf(gameState,m.id),choice=decisions[id];
+                        const projectedLoyalty=Math.max(0,(Number(m.loyalty)||0)-(Number(plan.rolls?.[id])||0));
+                        const canRetain=choice==='retain'||gameState.treasury-cost>=MINISTER_RETENTION_COST;
+                        return <div key={id} className="bg-white border border-amber-200 rounded p-3">
+                          <div className="flex flex-wrap justify-between gap-1"><b className="text-red-950">{m.name}・{Math.max(70,Number(m.age)+1)} 歲</b><span className="text-xs text-amber-900">{posts.join('、')||'終身候用・未任職'}</span></div>
+                          <p className="text-xs text-stone-600 mt-1">文治 {m.civil}／武力 {m.military}／預計忠誠 {projectedLoyalty}</p>
+                          <div className="grid grid-cols-2 gap-2 mt-2">
+                            <button disabled={!canRetain} onClick={()=>selectRetirementChoice(id,'retain')} className={`p-2 rounded text-xs font-bold border ${choice==='retain'?'bg-red-900 text-white border-red-900':'bg-amber-50 border-amber-300 disabled:opacity-35'}`}>💰 慰留 2,000 兩<br/><span className="text-[10px]">忠誠+10・續任三年</span></button>
+                            <button onClick={()=>selectRetirementChoice(id,'retire')} className={`p-2 rounded text-xs font-bold border ${choice==='retire'?'bg-stone-800 text-white border-stone-800':'bg-stone-50 border-stone-300'}`}>🏡 准予致仕<br/><span className="text-[10px]">免費・官職出缺</span></button>
+                          </div>
+                        </div>;
+                    })}
+                  </div>
+                  <button disabled={!allDecided||cost>gameState.treasury} onClick={confirmRetirementChoices} className="w-full rounded bg-red-900 text-amber-50 p-3 font-bold mt-3 disabled:opacity-40">📜 確認所有決定・進入年度結算</button>
+                  <p className="text-[11px] text-stone-500 text-center mt-2">每人一生只能慰留一次；確認後直接按新任官配置結算當年收入。全部決定保存在存檔中。</p>
+                </div>
+              </div>;
+        };
+
+        const RetireModal = () => {
+            if (!retireEvent) return null;
+            return (
+              <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 animate-in zoom-in duration-500">
+                  <div className="bg-stone-900 border-2 border-gray-600 p-8 rounded-lg max-w-md w-full text-center text-gray-200 shadow-2xl">
+                      <UserX/>
+                      <h2 className="text-3xl font-bold mb-4 font-serif text-white">吏部奏報</h2>
+                      <div className="text-sm mb-6 max-h-64 overflow-y-auto space-y-2">
+                          {retireEvent.map((m,i) => <div key={`${m.id}-${i}`} className="bg-stone-800 rounded p-2">
+                              <span className="font-bold text-amber-200">{m.name}（{m.age}歲）</span>
+                              <div className="text-gray-300 text-xs mt-1">{m.reason === 'age'
+                                  ? (m.retirementRetained?`曾蒙特旨慰留，年滿${m.age}歲特恩致仕。`:`年滿${m.age}歲，奉旨告老還鄉。`) : '忠誠耗盡，已辭官歸鄉。'}其所任官職皆已解除。</div>
+                              {(m.vacatedPosts || []).length > 0 && <div className="text-amber-200 text-xs mt-2 font-bold">
+                                  待重新任命：{m.vacatedPosts.join('、')}
+                              </div>}
+                          </div>)}
+                      </div>
+                      <div className="flex flex-wrap justify-center gap-2 mb-3">
+                          {retireEvent.some(m => (m.vacatedPosts || []).some(name => Object.values(CENTRAL_POST_NAMES).includes(name))) &&
+                              <button onClick={() => {setRetireEvent(null);setCurrentView('MINISTERS');}} className="bg-blue-700 text-white px-3 py-2 text-xs rounded hover:bg-blue-600">前往吏部補任</button>}
+                          {retireEvent.some(m => (m.vacatedPosts || []).some(name => name.endsWith('總督') || name.endsWith('巡撫'))) &&
+                              <button onClick={() => {setRetireEvent(null);setCurrentView('PROVINCES');}} className="bg-emerald-700 text-white px-3 py-2 text-xs rounded hover:bg-emerald-600">前往戶部補任</button>}
+                      </div>
+                      <button onClick={() => setRetireEvent(null)} className="bg-gray-700 text-white px-6 py-2 rounded hover:bg-gray-600 transition">朕准了</button>
+                  </div>
+              </div>
+            );
+        };
+
+        const HeirSelectionModal = () => {
+            const heirs = getSuccessionCandidates(gameState);
+            if (!heirs.length) return null;
+            return (
+              <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-50 p-4">
+                <div className="bg-stone-900 p-7 rounded-lg max-w-2xl w-full text-center border-2 border-yellow-600 text-amber-50">
+                    <h2 className="text-3xl font-bold mb-2 font-serif">先帝龍馭賓天</h2>
+                    <p className="text-gray-300 mb-5">{heirs[0].relationship === 'son' ? (heirs[0].isAdult?'請從成年皇子中擇嗣。':'無成年宗親可繼位，請從未成年皇子中擇嗣；登基後可由太傅繼續教導。') : '未有成年皇子，宗人府呈上可確認血緣的成年男性宗親，請擇賢繼位。'}</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto">
+                        {heirs.map(heir => (
+                            <button key={heir.royalId} onClick={() => handleSuccession(heir)} className="bg-stone-800 p-4 rounded border border-stone-600 hover:border-yellow-500 text-left">
+                                <div className="flex items-center gap-3"><BetaPortrait variant="headshot" portraitId={betaRoyalPortraitId(gameState,betaPortraitAssignments,heir)} label={heir.name} className="w-20 h-20 shrink-0 rounded-lg border border-yellow-600 bg-amber-50"/><div><div className="text-xl font-bold mb-1">👑 {heir.name}</div>
+                                <p className="text-sm text-amber-300">{heir.relationshipLabel} · {heir.age} 歲</p>
+                                <p className="text-sm text-gray-300">文 {Math.round(Number(heir.civil)||0)}／武 {Math.round(Number(heir.military)||0)}</p></div></div>
+                                <p className="text-sm text-amber-200 mt-2">繼位後百官忠誠 -{successionLossForState(gameState,heir)}・登基健康 {calculateSuccessionHealth(heir)}</p>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+              </div>
+            );
+        };
+
+        const DeathRescueModal = () => {
+            const candidates=showFullRescue?rescueCandidates:popupRescues;
+            const pillCount=Number(gameState.inventory?.revival_pill)||0;
+            const hiddenCount=rescueCandidates.length-candidates.length;
+            return <div className="fixed inset-0 z-[190] bg-black/80 flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="九轉還魂救治">
+                <div className="bg-white border-4 border-amber-500 rounded-xl max-w-2xl w-full max-h-full flex flex-col overflow-hidden">
+                    <div className="screen-modal-header shrink-0 p-4 border-b bg-amber-50">
+                        <h2 className="text-2xl font-serif font-bold text-red-900">☯ 生死待決・九轉還魂</h2>
+                        <p className="text-sm">還魂丹 {pillCount} 顆・已勾選 {deathRescueSelection.length} 人。每救一人消耗一顆。</p>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-4 space-y-2">
+                        {candidates.map(candidate=>{
+                            const checked=deathRescueSelection.includes(candidate.id);
+                            return <label key={candidate.id} className={`block border rounded p-3 ${checked?'bg-emerald-50 border-emerald-500':'bg-white'}`}>
+                                <input type="checkbox" checked={checked} disabled={!checked&&deathRescueSelection.length>=pillCount}
+                                    onChange={event=>{
+                                        const rescue=event.target.checked;
+                                        setDeathRescueSelection(list=>rescue
+                                            ? (list.includes(candidate.id)||list.length>=pillCount?list:[...list,candidate.id])
+                                            : list.filter(id=>id!==candidate.id));
+                                    }}/> <b>{candidate.name}</b>
+                                <span className="block text-sm text-stone-600 ml-5">{candidate.cause}・{RESCUE_GROUPS[candidate.kind]||'皇帝'}</span>
+                            </label>;
+                        })}
+                    </div>
+                    <div className="shrink-0 border-t bg-white p-3">
+                        {hiddenCount>0
+                            ? <button onClick={()=>setFullRescueBatch(rescueBatch)} className="w-full bg-indigo-800 text-white rounded p-3 font-bold">
+                                查看完整名單（另有 {hiddenCount} 人）
+                            </button>
+                            : <button onClick={resolvePendingDeaths} className="w-full bg-red-900 text-white rounded p-3 font-bold">確認救治名單並裁定生死</button>}
+                    </div>
+                </div>
+            </div>;
+        };
+
+        const YearReportModal = () => {
+            if (!yearReport) return null;
+            return (
+              <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 animate-in zoom-in duration-300">
+                  <div className="bg-[#fffdf5] rounded-lg max-w-md w-full border-2 border-stone-400 shadow-2xl relative max-h-[92dvh] flex flex-col overflow-hidden">
+                      <div className="shrink-0 flex items-center gap-2 border-b bg-[#fffdf5] px-5 py-4">
+                          <h3 className="text-2xl font-serif font-bold text-center text-stone-800 flex-1">{yearReport.schoolNames?'本年摘要・':'戶部奏摺・'}{yearReport.eraName||gameState.eraName}{yearReport.year||gameState.year}年</h3>
+                          <button onClick={() => setYearReport(null)} className="text-gray-500 hover:text-gray-800 p-1 rounded-full bg-white shadow" aria-label="關閉年度財報"><XCircle/></button>
+                      </div>
+                      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
+                      <div className="space-y-4 text-sm">
+                          {!!yearReport.schoolNames?.length&&<section className="rounded border border-sky-200 bg-sky-50 p-3">
+                              <h4 className="font-bold">皇嗣入學</h4>
+                              <p>{yearReport.schoolNames.join('、')}本年已滿 6 歲，可入皇家書院。</p>
+                              <button onClick={()=>{setYearReport(null);setCurrentView('SCHOOL');}} className="mt-2 rounded bg-blue-800 px-3 py-2 text-white">前往上書房</button>
+                          </section>}
+                          <div className="bg-green-50 p-3 rounded border border-green-100">
+                              <h4 className="font-bold text-green-800 mb-2 flex items-center gap-2"><TrendingUp/> 歲入總計: +{yearReport.income.total}</h4>
+                              <div className="grid grid-cols-2 gap-2 text-gray-600 pl-2">
+                                  <span>基礎撥款: {yearReport.income.base}</span>
+                                  <span>人口稅收: {yearReport.income.pop}</span>
+                                  <span>地方上繳: {yearReport.income.prov}</span>
+                                  <span>戶部加成: {yearReport.income.ministry}</span>
+                                  {yearReport.income.special > 0 && <span className="text-amber-700">蕭何「國士無雙」加成: {yearReport.income.special}</span>}
+                                  {yearReport.income.tech > 0 && <span className="text-blue-600">科技加成: {yearReport.income.tech}</span>}
+                                  {yearReport.challenge?.incomeLoss>0&&<span className="text-red-700 font-bold">挑戰・稅收不振: -{yearReport.challenge.incomeLoss}（-{yearReport.challenge.incomeReduction}%）</span>}
+                                  {yearReport.income.disasterLoss>0&&<span className="text-red-700">天災收入減益: -{yearReport.income.disasterLoss}</span>}
+                                  {yearReport.income.borderLoss>0&&<span className="text-sky-800">邊境危機收入減益: -{yearReport.income.borderLoss}</span>}
+                              </div>
+                          </div>
+                          {yearReport.crisisLosses&&<div className="rounded border border-sky-200 bg-sky-50 p-3 text-xs space-y-1"><b className="text-sm text-sky-950">天災與邊境危機分別結算</b><p>天災：收入 -{yearReport.crisisLosses.disasterIncome}兩、人口 -{formatPopulation(yearReport.crisisLosses.disasterPopulation)}萬、民心 -{yearReport.crisisLosses.disasterStability}</p><p>邊境：收入 -{yearReport.crisisLosses.borderIncome}兩、人口 -{formatPopulation(yearReport.crisisLosses.borderPopulation)}萬、民心 -{yearReport.crisisLosses.borderStability}</p></div>}
+                          <div className="bg-red-50 p-3 rounded border border-red-100">
+                              <h4 className="font-bold text-red-800 mb-2 flex items-center gap-2"><TrendingDown/> 歲出總計: -{yearReport.expense.total}</h4>
+                              <div className="grid grid-cols-2 gap-2 text-gray-600 pl-2">
+                                  <span>軍費開支: {yearReport.expense.army}</span>
+                                  <span>宮廷用度: {yearReport.expense.palace}</span>
+                                  <span>官員俸祿: {yearReport.expense.salary}</span>
+                                  <span>皇家書院學費: {yearReport.expense.royalAcademy||0}</span>
+                                  <span>官員書院學費: {yearReport.expense.ministerAcademy||0}</span>
+                                  <span className="text-red-600 font-bold" title="貪腐改按本年度歲入計算，不與累積國庫掛鉤">貪腐損耗: {yearReport.expense.corruption}（歲入 × {formatCorruptionPercentage(yearReport.expense.corruptionRate)}）</span>
+                                  {yearReport.expense.tech > 0 && <span className="text-orange-600">新軍維護: {yearReport.expense.tech}</span>}
+                              </div>
+                          </div>
+                          <div className="text-center py-2 bg-stone-100 rounded font-bold text-lg">
+                              盈餘: <span className={yearReport.net >= 0 ? "text-green-600" : "text-red-600"}>{yearReport.net >= 0 ? "+" : ""}{yearReport.net}</span>
+                          </div>
+                          {yearReport.taxPolicy&&<div className={`rounded border p-3 text-xs space-y-1 ${yearReport.taxPolicy.rate>=8?'bg-red-50 border-red-300':yearReport.taxPolicy.rate>=6?'bg-amber-50 border-amber-300':'bg-yellow-50 border-yellow-200'}`}>
+                            <b className="text-sm">🧾 年度稅制：{yearReport.taxPolicy.rate}成{yearReport.taxPolicy.rate>=6?'（苛稅）':''}</b>
+                            <p>人口稅收 {yearReport.income.pop} 兩（原三成稅基 {yearReport.income.basePopulationTax} 兩）</p>
+                            <p>年度民心影響 {signedNumber(yearReport.taxPolicy.stability)}・人口成長調整 {signedNumber(yearReport.taxPolicy.populationGrowth)}%</p>
+                          </div>}
+                          {yearReport.challenge&&<div className="rounded border-2 border-red-300 bg-red-50 p-3 text-xs space-y-1 text-red-950"><b className="text-sm">🔥 挑戰模式・{yearReport.challenge.tier}（{yearReport.challenge.points}分）</b><p>年度歲入減少 {yearReport.challenge.incomeLoss}兩；民心額外 -{yearReport.challenge.stabilityPenalty}。</p></div>}
+                          {yearReport.population&&<div className="bg-violet-50 rounded border border-violet-200 p-3 text-xs space-y-1">
+                            <b className="text-violet-950 text-sm">👥 人口年度變化</b>
+                            <p>期初 {formatPopulation(yearReport.population.start)}萬 → 期末 <b>{formatPopulation(yearReport.population.end)}萬</b>（{signedNumber(yearReport.population.change)}萬）</p>
+                            <p>{yearReport.population.provinceCount}座城市基礎成長 {signedNumber(yearReport.population.baseGrowthRate)}%{Number(yearReport.population.agriculturalGrowthMultiplier)>1?'・農政改良 ×1.2':''}・稅率調整 {signedNumber(yearReport.population.taxGrowthAdjustment)}%・合計 {signedNumber(yearReport.population.totalGrowthRate)}%</p>
+                          </div>}
+                          {yearReport.academy && <div className="bg-indigo-50 rounded border border-indigo-200 p-3 text-xs space-y-1">
+                            <b className="text-indigo-950 text-sm">📚 皇家書院・年度摘要（不另跳窗）</b>
+                            <p>在學 {yearReport.academy.inSchool} 人・本年度培養 {yearReport.academy.trained.length} 人・重傷停課 {yearReport.academy.missed.length} 人・畢業 {yearReport.academy.graduated.length} 人</p>
+                            <p>學費支出 {yearReport.academy.tuitionPaid||0}兩・文治合計 +{yearReport.academy.totalCivil||0}／武力合計 +{yearReport.academy.totalMilitary||0}</p>
+                            {!!yearReport.academy.tuitionPaused?.length&&<p>學費不足停課：{yearReport.academy.tuitionPaused.join('、')}（保留學籍）</p>}
+                            <p>可入學 {yearReport.academy.eligible.length} 人（新達6歲 {yearReport.academy.newEligible.length} 人）</p>
+                            {yearReport.academy.graduated.map((g,i)=><p key={i}>🎓 {g.name} 畢業：書院累計文治+{g.civil}／武力+{g.military}</p>)}
+                            {yearReport.academy.missed.length>0&&<p>停課：{yearReport.academy.missed.join('、')}（不補課）</p>}
+                          </div>}
+                          {yearReport.ministerTraining && <div className="bg-amber-50 rounded border border-amber-200 p-3 text-xs space-y-1">
+                            <b className="text-amber-950 text-sm">🏫 皇家書院・百官年度訓練</b>
+                            <p>本年度訓練 {yearReport.ministerTraining.trained.length} 名官員；文治合計 +{yearReport.ministerTraining.totalCivil}、武力合計 +{yearReport.ministerTraining.totalMilitary}。</p>
+                            <p>學費支出 {yearReport.ministerTraining.tuitionPaid||0}兩{yearReport.ministerTraining.paused?.length?`・學費不足停課 ${yearReport.ministerTraining.paused.join('、')}`:''}</p>
+                            {!!yearReport.ministerTraining.retiredTrainees?.length&&<p>完成最後學年後退休：{yearReport.ministerTraining.retiredTrainees.join('、')}</p>}
+                            {yearReport.ministerTraining.trained.length===0&&<p>本年度沒有安排官員訓練。</p>}
+                            {yearReport.ministerTraining.trained.map((m,i)=>{
+                                const civilBefore=Number.isFinite(Number(m.civilBefore))?Number(m.civilBefore):Math.max(0,(Number(m.civilAfter)||0)-(Number(m.civilGain)||0));
+                                const militaryBefore=Number.isFinite(Number(m.militaryBefore))?Number(m.militaryBefore):Math.max(0,(Number(m.militaryAfter)||0)-(Number(m.militaryGain)||0));
+                                const civilAfter=Number.isFinite(Number(m.civilAfter))?Number(m.civilAfter):civilBefore+(Number(m.civilGain)||0);
+                                const militaryAfter=Number.isFinite(Number(m.militaryAfter))?Number(m.militaryAfter):militaryBefore+(Number(m.militaryGain)||0);
+                                return <p key={`${m.id}-${i}`}>📚 {m.name}・{m.course}：文治 {civilBefore}→<b>{civilAfter}</b>（+{m.civilGain}）／武力 {militaryBefore}→<b>{militaryAfter}</b>（+{m.militaryGain}）</p>;
+                            })}
+                          </div>}
+                      </div>
+                      </div>
+                      <div className="shrink-0 border-t bg-[#fffdf5] p-4"><button onClick={() => setYearReport(null)} className="w-full bg-stone-800 text-amber-50 py-2 rounded hover:bg-stone-700">朕知道了</button></div>
+                  </div>
+              </div>
+            );
+        };
+
+        const ExamResultModal = () => {
+            if (!examResult) return null;
+            const resultConfig=examResult?.results?examResult:{results:Array.isArray(examResult)?examResult:[examResult]};
+            const results=resultConfig.results;
+            const title=resultConfig.title||(results.length>1?'本次錄取名單':'金榜題名');
+            if(results.length>1)return (
+              <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 animate-in zoom-in duration-300">
+                  <div className="bg-white p-5 rounded-lg max-w-2xl w-full border-4 border-double border-yellow-600 shadow-2xl relative flex flex-col max-h-[90vh]">
+                       <div className="absolute -top-6 left-1/2 transform -translate-x-1/2 bg-yellow-600 text-white px-4 py-1 rounded-full font-bold shadow whitespace-nowrap">{title}</div>
+                      <p className="mt-4 mb-3 text-center text-sm text-stone-600">本次共錄取 {results.length} 名人才，所有結果集中顯示如下。</p>
+                      <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+                        {results.map((person,index)=><div key={`${person.id}-${index}`} className="recruit-result-row border rounded-lg p-3 flex gap-3 items-start">
+                          <BetaPortrait variant="headshot" portraitId={betaPortraitIdForCandidate(gameState,betaPortraitAssignments,'minister',person)} label={person.name} className="w-20 h-20 shrink-0 rounded-lg" />
+                          <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><b className="text-lg text-stone-900">{person.name}</b><span className="text-xs rounded bg-amber-200 text-amber-950 px-2 py-0.5">{person.rarityLabel||'普通'}・{person.recruitType||'人才'}</span></div>
+                          <p className="text-sm mt-1"><span className="text-blue-700 font-bold">文 {Math.round(Number(person.civil)||0)}</span>　<span className="text-red-700 font-bold">武 {Math.round(Number(person.military)||0)}</span>　忠誠 {Math.round(Number(person.loyalty)||0)}　資質 {Math.round(Number(person.aptitude)||0)}　{person.age}歲</p>
+                          {person.specialId&&<p className="text-xs text-amber-900 mt-1">★ {getMinisterSkillText(person)}</p>}</div>
+                        </div>)}
+                      </div>
+                      <button onClick={() => setExamResult(null)} className="mt-4 w-full bg-red-900 text-white py-2 rounded font-bold hover:bg-red-800 shadow shrink-0">全部收入朝中</button>
+                  </div>
+              </div>
+            );
+            return (
+              <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 animate-in zoom-in duration-300">
+                  <div className="bg-white p-6 rounded-lg max-w-sm w-full border-4 border-double border-yellow-600 shadow-2xl relative text-center">
+                       <div className="absolute -top-6 left-1/2 transform -translate-x-1/2 bg-yellow-600 text-white px-4 py-1 rounded-full font-bold shadow whitespace-nowrap">{title}</div>
+                       <div className="mt-4 mb-3 flex justify-center"><BetaPortrait detail portraitId={betaPortraitIdForCandidate(gameState,betaPortraitAssignments,'minister',results[0])} label={results[0].name} className="w-40 h-56 rounded-lg border border-amber-300" /></div>
+                       <h3 className="text-3xl font-bold text-stone-800 mb-1">{results[0].name}</h3>
+                      <div className="flex justify-center gap-4 mb-4 text-lg font-mono">
+                           <span className="text-blue-700 font-bold">文: {Math.round(Number(results[0].civil) || 0)}</span>
+                           <span className="text-red-700 font-bold">武: {Math.round(Number(results[0].military) || 0)}</span>
+                      </div>
+                       <div className="text-gray-500 text-sm mb-2">年齡：{results[0].age}歲 · 忠誠度：{Math.round(Number(results[0].loyalty) || 0)}</div>
+                       <div className="text-gray-500 text-sm mb-6">資質：{Number.isFinite(Number(results[0].aptitude))?Math.round(Number(results[0].aptitude)):'未記錄'}</div>
+                       {results[0].specialId&&<p className="mb-4 text-xs text-amber-900">★ {getMinisterSkillText(results[0])}</p>}
+                       <button onClick={() => setExamResult(null)} className="w-full bg-red-900 text-white py-2 rounded font-bold hover:bg-red-800 shadow">收入朝中</button>
+                  </div>
+              </div>
+            );
+        };
+
+        // 修正原始版本引用了不存在的 VictoryModal / hasSubmitted。
+        const VictoryModal = () => (
+            <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-[130] p-3" role="dialog" aria-modal="true" aria-label="一統天下結局">
+                <div className="bg-amber-50 border-4 border-double border-yellow-600 rounded-lg shadow-2xl p-5 sm:p-8 max-w-lg w-full text-center max-h-[92vh] overflow-y-auto">
+                    <div className="text-5xl mb-3">👑</div>
+                    <h2 className="text-3xl sm:text-4xl text-red-900 font-serif font-bold mb-3">一統天下！</h2>
+                    <p className="text-stone-700 mb-3">{gameState.playerName || '聖上'}御極，王朝累計{gameState.unificationDynastyYear || gameState.dynastyYear || gameState.year}年，四海歸一，萬邦來朝！</p>
+                    <div className="grid grid-cols-2 gap-2 my-4 text-sm">
+                        <div className="bg-white/75 border border-amber-200 rounded p-2"><div className="text-stone-500">{usesCampaignRules(gameState)?'完成戰役關卡':'征服敵國'}</div><div className="font-bold text-red-900 text-xl">{usesCampaignRules(gameState)?`${campaignCompletedStageCount(gameState)} / ${CAMPAIGN_TOTAL_STAGES}`:`${(gameState.conqueredEnemies||[]).length} / ${ENEMIES.length}`}</div></div>
+                        <div className="bg-white/75 border border-amber-200 rounded p-2"><div className="text-stone-500">現有疆域</div><div className="font-bold text-red-900 text-xl">{gameState.provinces.length} 省</div></div>
+                        <div className="bg-white/75 border border-amber-200 rounded p-2"><div className="text-stone-500">國庫</div><div className="font-bold text-red-900 text-xl">{Number(gameState.treasury||0).toLocaleString()} 兩</div></div>
+                        <div className="bg-white/75 border border-amber-200 rounded p-2"><div className="text-stone-500">民心</div><div className="font-bold text-red-900 text-xl">{gameState.stability}</div></div>
+                    </div>
+                    <p className="text-xs text-gray-600 mb-5">完成統一的皇帝會保留首次統一者資格，後代繼位不會重複取得。可繼續治理天下。</p>
+                    <div className="flex flex-col gap-3">
+                        <button onClick={() => {
+                            setGameState(p => ({ ...p, gameWon: true }));
+                            setShowVictoryModal(false);
+                            // 提交後再讀取排行榜；只有首次統一者可獲得統一成績。
+                            submitScore({...gameState, gameWon:true}, true,()=>fetchLeaderboard(gameState.gameMode==='challenge'?'challenge':'standard',campaignRulesVersionOf(gameState)));
+                        }} className="bg-blue-800 text-white rounded py-3 font-bold">查看{gameState.gameMode==='challenge'?'挑戰':'世界'}排行榜</button>
+                        <button onClick={continueGame} className="bg-yellow-600 text-white rounded py-3 font-bold">繼續治理</button>
+                        <button onClick={restartGame} className="bg-stone-700 text-white rounded py-3 font-bold">重新登基</button>
+                    </div>
+                </div>
+            </div>
+        );
+
+        const GameOverScreen = () => (
+            <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 animate-in fade-in duration-1000">
+                <div className="bg-white p-8 rounded-lg max-w-lg w-full text-center border-4 border-double border-gray-400 shadow-2xl">
+                    <Skull/>
+                    <h2 className="text-4xl font-bold mb-2 font-serif">大清亡了</h2>
+                    <p className="text-xl mb-6 text-gray-700">{gameState.endReason}</p>
+                    <div className="text-sm text-gray-500 mb-6">在位: {gameState.year}年 | 疆域: {gameState.provinces.length}省</div>
+                    <button onClick={restartGame} className="bg-red-900 text-white px-6 py-3 rounded font-bold hover:bg-red-800">重新登基</button>
+                </div>
+            </div>
+        );
+
+        const ResourceBar = () => (
+            <div className="bg-stone-800 text-white px-4 py-2 flex items-center gap-4 text-sm shadow-inner overflow-x-auto whitespace-nowrap sticky top-0 z-10">
+                <div className="flex items-center gap-1 text-yellow-400"><Coins/> 國庫: {gameState.treasury}</div>
+                <div className="flex items-center gap-1 text-amber-300" title="御書房進修影響後續奏摺效果">👑 文治 {gameState.civil}／武力 {gameState.military}</div>
+                <div className="flex items-center gap-1 text-amber-200" title="貪腐損耗按每年歲入計算，不再依國庫存款計算">貪腐率: {formatCorruptionPercentage(gameState.corruptionRate)}</div>
+                <div className="flex items-center gap-1 text-violet-300">👥 人口: {formatPopulation(gameState.population)}萬</div>
+                <div className="flex items-center gap-1 text-red-400">❤️ 民心: {gameState.stability}</div>
+                <div className="flex items-center gap-1 text-gray-300"><Sword/> 軍力: {gameState.army}</div>
+                <div className="flex items-center gap-1 text-green-400"><Activity/> 健康: {gameState.health}</div>
+                <div className="flex items-center gap-1 text-blue-400" title="健康越低，體力上限越低；西施技能可提高年度上限"><Zap/> 體力: {gameState.energy}/{getMaxEnergy(gameState.health,gameState)}</div>
+            </div>
+        );
+
+        const FeedbackMsg = () => {
+            if (!feedbackMessage) return null;
+            return (
+                <div className={`fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 px-6 py-3 rounded shadow-lg z-50 text-white font-bold animate-bounce ${feedbackMessage.type === 'error' ? 'bg-red-600' : 'bg-green-600'}`}>
+                    {feedbackMessage.text}
+                </div>
+            );
+        };
+
+        // --- View Pages ---
+
+        const goToProvinceAppointment = (provinceId, slot) => {
+            setProvinceAppointmentTarget({provinceId,slot,token:Date.now()});
+            setCurrentView('PROVINCES');
+        };
+
+        useLayoutEffect(()=>{
+            if(currentView!=='PROVINCES'||!provinceAppointmentTarget||provinceAppointmentHandledRef.current===provinceAppointmentTarget.token)return;
+            const card=[...document.querySelectorAll('[data-province-id]')]
+                .find(element=>element.dataset.provinceId===String(provinceAppointmentTarget.provinceId));
+            if(!card)return;
+            provinceAppointmentHandledRef.current=provinceAppointmentTarget.token;
+            card.scrollIntoView({block:'center'});
+            const select=card.querySelector(`[data-province-slot="${provinceAppointmentTarget.slot}"]`);
+            if(select)select.focus({preventScroll:true});
+        },[currentView,provinceAppointmentTarget,gameState.provinces]);
+        useEffect(()=>{
+            if(!provinceAppointmentTarget)return;
+            const timer=setTimeout(()=>setProvinceAppointmentTarget(null),2200);
+            return ()=>clearTimeout(timer);
+        },[provinceAppointmentTarget]);
+
+        // 常駐官職空缺提示：依目前存檔即時計算，不依賴彈窗，任命後會自動消失。
+        const VacantPostsBanner = ({kind = 'all',collapsed = false,onToggle = null,className = ''}) => {
+            const allPosts = getOpenGovernmentPosts(gameState);
+            const posts = kind === 'all' ? allPosts : allPosts.filter(post => post.kind === kind);
+            if (!posts.length) return null;
+            const isCollapsible=typeof onToggle==='function';
+            if(isCollapsible&&collapsed)return <button type="button" className={`throne-notice-icon ${className}`} onClick={onToggle} aria-label={`展開官職待任通知，共 ${posts.length} 處空缺`} aria-expanded="false" aria-controls="throne-vacant-posts-panel" title={`官職待任：${posts.length} 處空缺`}><span aria-hidden="true">🔔</span></button>;
+            const names = posts.slice(0, 8).map(post => post.label).join('、');
+            const hasCentral = posts.some(post => post.kind === 'central');
+            const hasProvinces = posts.some(post => post.kind === 'province');
+            const provinceGroups=[...posts.filter(post=>post.kind==='province').reduce((groups,post)=>{
+                const key=String(post.provinceId);
+                if(!groups.has(key))groups.set(key,{provinceId:post.provinceId,provinceName:post.provinceName,slots:[]});
+                groups.get(key).slots.push(post.slot);
+                return groups;
+            },new Map()).values()];
+            return (
+                <div id={isCollapsible?'throne-vacant-posts-panel':undefined} className={`bg-amber-50 border-l-4 border-amber-500 p-3 rounded shadow-sm text-stone-800 ${isCollapsible?'':'mb-4'} ${className}`}>
+                    <div className="flex items-start justify-between gap-3 mb-1">
+                      <div className="font-bold text-amber-900 flex items-center gap-2">
+                          <AlertTriangle/><span>官職待任命（{posts.length} 處）</span>
+                      </div>
+                      {isCollapsible&&<button type="button" onClick={onToggle} className="shrink-0 rounded border border-amber-300 bg-white px-2 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100" aria-label="收合官職待任通知" aria-expanded="true" aria-controls="throne-vacant-posts-panel">收合</button>}
+                    </div>
+                    <div className="text-sm leading-relaxed">{names}{posts.length > 8 ? `……等 ${posts.length} 處` : ''}</div>
+                    {posts.length > 8 && <details className="mt-1 text-xs">
+                        <summary className="cursor-pointer font-bold">展開全部空缺</summary>
+                        <div className="mt-1 max-h-28 overflow-y-auto">{posts.map(post => <div key={post.key}>• {post.label}</div>)}</div>
+                    </details>}
+                    <div className="flex flex-wrap gap-2 mt-2 text-xs">
+                        {hasCentral && kind !== 'central' &&
+                            <button className="px-3 py-1 rounded bg-blue-800 text-white hover:bg-blue-700" onClick={() => setCurrentView('MINISTERS')}>前往吏部任命</button>}
+                        {hasProvinces && provinceGroups.map(group=><button key={String(group.provinceId)} className="px-3 py-1 rounded bg-emerald-800 text-white hover:bg-emerald-700" onClick={() => goToProvinceAppointment(group.provinceId,group.slots[0])}>前往{group.provinceName}任命</button>)}
+                    </div>
+                    <p className="text-[11px] text-stone-500 mt-2">包含尚未任命與退休、離職後的空缺；完成任命後自動移出清單。</p>
+                </div>
+            );
+        };
+
+        // === v1.1.5 吏部百官統籌任命 ===
+        // 僅以文治／武力決定優先序；不按忠誠、年齡扣分。
+        // 整體中央組合最佳化，地方則嚴格按發展度優先，總督文／巡撫武。
+        const BULK_APPOINTMENT_SCOPE_OPTIONS=[['primeMinister','丞相'],['revenueMinister','戶部尚書'],['warMinister','兵部尚書'],['provinceGovernor','地方總督'],['provinceMagistrate','地方巡撫']];
+        const buildBulkAppointmentPlan = (state, scope = null) => {
+            const enabled={primeMinister:true,revenueMinister:true,warMinister:true,provinceGovernor:true,provinceMagistrate:true,...(scope||state.bulkAppointmentScope||{})};
+            const ministers = (state.ministers || []).filter(m => m && m.id != null);
+            const roles = ['primeMinister', 'revenueMinister', 'warMinister'];
+            const allCentralJobs = roles.map((key, index) => ({key, scopeKey:key, label:CENTRAL_POST_NAMES[key], stat:index === 2 ? 'military' : 'civil', oldId:state.centralOfficials?.[key] ?? null, type:'central'}));
+            const jobs=allCentralJobs.filter(job=>enabled[job.scopeKey]);
+            const provinces = [...(state.provinces || [])].sort((a,b) =>
+                (Number(b.development)||0)-(Number(a.development)||0) || String(a.id).localeCompare(String(b.id)));
+            const allRegional = provinces.flatMap(p => [0,1].map(slot => ({
+                key:`province:${String(p.id)}:${slot}`, provinceId:p.id, slot,
+                scopeKey:slot===0?'provinceGovernor':'provinceMagistrate',
+                label:`${p.name}${slot === 0 ? '總督' : '巡撫'}`,
+                stat:slot === 0 ? 'civil' : 'military', oldId:(p.officials || [])[slot] ?? null, type:'province'
+            })));
+            const regional=allRegional.filter(job=>enabled[job.scopeKey]);
+            const score = (m, job) => Math.max(0, Number(m?.[job.stat]) || 0);
+            const idKey = id => String(id);
+            const byId = new Map(ministers.map(m => [idKey(m.id),m]));
+            const lockedIds=new Set((state.autoAppointmentIdleIds||[]).map(idKey));
+            [...allCentralJobs,...allRegional].filter(job=>!enabled[job.scopeKey]&&job.oldId!=null)
+                .forEach(job=>lockedIds.add(idKey(job.oldId)));
+            const assignableMinisters=ministers.filter(m=>!lockedIds.has(idKey(m.id)));
+            // 動態規劃中央三職：對每名官員決定不用／任其一職，避免貪婪選人浪費文武全才。
+            // 分數相同時，優先保留原職，減少無意義調動。
+            const dp = Array(1<<jobs.length).fill(null);
+            dp[0] = {score:0, kept:0, ids:Array(jobs.length).fill(null)};
+            const better = (a,b) => !b || a.score > b.score || (a.score === b.score && a.kept > b.kept);
+            for (const minister of assignableMinisters) {
+                const next = dp.slice();
+                for (let mask=0; mask<dp.length; mask++) {
+                    if (!dp[mask]) continue;
+                    for (let j=0; j<jobs.length; j++) {
+                        if (mask & (1<<j)) continue;
+                        const candidate = {
+                            score:dp[mask].score + score(minister, jobs[j]),
+                            kept:dp[mask].kept + (jobs[j].oldId != null && idKey(jobs[j].oldId) === idKey(minister.id) ? 1 : 0),
+                            ids:dp[mask].ids.map((id,k) => k===j ? minister.id : id)
+                        };
+                        const target = mask | (1<<j);
+                        if (better(candidate,next[target])) next[target] = candidate;
+                    }
+                }
+                for (let i=0;i<dp.length;i++) dp[i]=next[i];
+            }
+            // 可用官員不足時仍盡可能填滿所勾選的中央官職。
+            const bestCentral = dp[dp.length-1] || dp[0];
+            let centralSolution = null;
+            for (let mask=0;mask<dp.length;mask++) {
+                if (!dp[mask]) continue;
+                const count = mask.toString(2).replace(/0/g,'').length;
+                const prevCount = centralSolution ? centralSolution.count : -1;
+                if (count > prevCount || count === prevCount && better(dp[mask],centralSolution)) {
+                    centralSolution = {...dp[mask],count};
+                }
+            }
+            const chosen = centralSolution?.ids || bestCentral.ids;
+            const used = new Set(chosen.filter(id=>id!=null).map(idKey));
+            const assignments = new Map(jobs.map((job,index) => [job.key,chosen[index] ?? null]));
+            // 依繁榮度逐省完成任命。每省兩職採配對最佳解，避免文武全才用錯職。
+            for (const province of provinces) {
+                const open = regional.filter(job => idKey(job.provinceId) === idKey(province.id));
+                if(!open.length) continue;
+                const available = assignableMinisters.filter(m => !used.has(idKey(m.id)));
+                if (!available.length) {
+                    open.forEach(job => assignments.set(job.key,null));
+                    continue;
+                }
+                if(open.length===1){
+                    const job=open[0];
+                    const best=available.slice().sort((a,b)=>score(b,job)-score(a,job) ||
+                        ((job.oldId!=null&&idKey(job.oldId)===idKey(b.id)?1:0)-(job.oldId!=null&&idKey(job.oldId)===idKey(a.id)?1:0)))[0];
+                    assignments.set(job.key,best?.id??null);
+                    if(best)used.add(idKey(best.id));
+                    continue;
+                }
+                const [civilJob, militaryJob] = open;
+                const candidateScore = (m,job) => score(m,job);
+                const kept = (m,job) => job.oldId != null && idKey(job.oldId)===idKey(m.id) ? 1 : 0;
+                let best = null;
+                if (available.length===1) {
+                    const m=available[0];
+                    const selectCivil = candidateScore(m,civilJob)>candidateScore(m,militaryJob) ||
+                        (candidateScore(m,civilJob)===candidateScore(m,militaryJob) && kept(m,civilJob)>=kept(m,militaryJob));
+                    best = selectCivil ? {civil:m,military:null} : {civil:null,military:m};
+                } else {
+                    for (const a of available) for (const b of available) {
+                        if (idKey(a.id)===idKey(b.id)) continue;
+                        const value = candidateScore(a,civilJob)+candidateScore(b,militaryJob);
+                        const same = kept(a,civilJob)+kept(b,militaryJob);
+                        if (!best || value>best.value || value===best.value && same>best.same) {
+                            best={civil:a,military:b,value,same};
+                        }
+                    }
+                }
+                assignments.set(civilJob.key,best.civil?.id ?? null);
+                assignments.set(militaryJob.key,best.military?.id ?? null);
+                if (best.civil) used.add(idKey(best.civil.id));
+                if (best.military) used.add(idKey(best.military.id));
+            }
+            const allJobs=[...jobs,...regional];
+            const changes=allJobs.map(job => {
+                const newId=assignments.get(job.key) ?? null;
+                const changed=(job.oldId == null ? null : idKey(job.oldId)) !== (newId == null ? null : idKey(newId));
+                return {...job, newId, changed,
+                    oldMinister:job.oldId == null ? null : byId.get(idKey(job.oldId)),
+                    newMinister:newId == null ? null : byId.get(idKey(newId))};
+            });
+            const changeCount=changes.filter(job=>job.changed).length;
+            // 手動任命的丞相、軍機處折扣沿用；統籌基本成本封頂30，免銀兩。
+            const pm=ministers.find(m=>idKey(m.id)===idKey(state.centralOfficials?.primeMinister));
+            const pmReduction=Math.floor(((Number(pm?.civil)||0)/200)*4);
+            const multiplier=(state.unlockedTechs || []).includes('grand_council') ? 0.8 : 1;
+            const baseCost=changeCount===0 ? 0 : Math.min(30,5+2*changeCount);
+            const energyCost=changeCount===0 ? 0 : applyChallengeEnergyCost(Math.floor(Math.max(1,baseCost-pmReduction)*multiplier),state);
+            // 將全部參與計算的來源一起簽名，確認時如資料已變動就必須重新擬旨。
+            const signature=JSON.stringify({
+                ministers:ministers.map(m=>[String(m.id),m.civil,m.military]),
+                central:roles.map(role=>state.centralOfficials?.[role] ?? null),
+                provinces:(state.provinces || []).map(p=>[p.id,p.development,...(p.officials||[null,null])]),
+                tech:state.unlockedTechs || [],scope:enabled,autoIdle:[...(state.autoAppointmentIdleIds||[])].map(String).sort()
+            });
+            return {changes,changeCount,energyCost,signature,scope:enabled,centralCount:jobs.length,
+                occupied:changes.filter(job=>job.newId!=null).length};
+        };
+        const proposeBulkAppointment = () => {
+            const plan=buildBulkAppointmentPlan(gameState);
+            if (!gameState.ministers?.length) {showMessage('朝中尚無可用官員，無法擬定任命。','error');return;}
+            if (!Object.values(plan.scope).some(Boolean)) {showMessage('請至少勾選一類要套用的一鍵任命職務。','error');return;}
+            // 全部官職已是最佳配置時，不再打開無法提交的零異動預覽視窗。
+            if (plan.changeCount === 0) {
+                setBulkAppointmentDraft(null);
+                showMessage('百官配置已是最佳方案，無須重新頒旨，也不消耗體力。','success');
+                return;
+            }
+            setBulkAppointmentDraft(plan);
+        };
+        const updateBulkAppointmentScope = (key, checked) => {
+            if(!bulkAppointmentDraft)return;
+            const scope={...bulkAppointmentDraft.scope,[key]:checked};
+            setGameState(previous=>({...previous,bulkAppointmentScope:scope}));
+            setBulkAppointmentDraft(buildBulkAppointmentPlan(gameState,scope));
+        };
+        const setSavedBulkAppointmentScope = (key, checked) => {
+            setGameState(previous=>({...previous,bulkAppointmentScope:{primeMinister:true,revenueMinister:true,warMinister:true,provinceGovernor:true,provinceMagistrate:true,...(previous.bulkAppointmentScope||{}),[key]:checked}}));
+        };
+        const setSelectedMinistersAutoIdle = locked => {
+            const selected=new Set((selectedMinisterIds||[]).map(String));
+            if(!selected.size)return;
+            setGameState(previous=>{
+                const valid=new Set((previous.ministers||[]).map(m=>String(m.id)));
+                const ids=new Set((previous.autoAppointmentIdleIds||[]).map(String).filter(id=>valid.has(id)));
+                selected.forEach(id=>locked?ids.add(id):ids.delete(id));
+                return {...previous,autoAppointmentIdleIds:[...ids]};
+            });
+            showMessage(locked?'已將所選官員設為一鍵任命保留空閒。':'已解除所選官員的一鍵任命保留空閒。','success');
+        };
+        const confirmBulkAppointment = async () => {
+            if (!bulkAppointmentDraft) return;
+            const current=buildBulkAppointmentPlan(gameState,bulkAppointmentDraft.scope);
+            if (current.signature!==bulkAppointmentDraft.signature) {
+                setBulkAppointmentDraft(current);
+                showMessage('百官或地方狀態已有變動，請重新確認最新任命名單。','error');
+                return;
+            }
+            if (!current.changeCount) {setBulkAppointmentDraft(null);showMessage('百官配置已是最佳方案，無須調整，也不消耗體力。');return;}
+            if ((Number(gameState.energy)||0)<current.energyCost) {
+                showMessage(`體力不足：需 ${current.energyCost} 點，目前只有 ${gameState.energy} 點。未變更任何任命。`,'error');return;
+            }
+            if(!await confirmLowEnergySpend(current.energyCost,'施行百官任命總詔'))return;
+            const central={...(gameState.centralOfficials || {})};
+            const provMap=new Map((gameState.provinces||[]).map(p=>[String(p.id),{...p,officials:[...(p.officials||[null,null])]}]));
+            for (const job of current.changes) {
+                if (job.type==='central') central[job.key]=job.newId;
+                else provMap.get(String(job.provinceId)).officials[job.slot]=job.newId;
+            }
+            setGameState(prev=>sanitizeAppointments({
+                ...prev,energy:prev.energy-current.energyCost,
+                centralOfficials:central,provinces:(prev.provinces||[]).map(p=>provMap.get(String(p.id))||p)
+            }));
+            setBulkAppointmentDraft(null);
+            showMessage(`百官任命總詔已施行：調整${current.changeCount}職，體力-${current.energyCost}`, 'success');
+            addLog(`【百官統籌任命】調整${current.changeCount}職，體力-${current.energyCost}，中央優先／地方繁榮優先。`);
+        };
+
+        const createOrdinaryRecruitCandidate = (usedNames, qualityBonus, idPrefix) => {
+            const civilPrimary=Math.random()<0.5;
+            const mainStat=Math.min(90,45+Math.floor(Math.random()*41)+qualityBonus);
+            const secondaryStat=Math.min(75,30+Math.floor(Math.random()*41)+qualityBonus);
+            const civil=civilPrimary?mainStat:secondaryStat;
+            const military=civilPrimary?secondaryStat:mainStat;
+            const name=generateName(true,usedNames);
+            usedNames.push(name);
+            const aptitudeBonus=(gameState.unlockedTechs||[]).includes('imperial_exam_reform')?5:0;
+            return {id:royalNewId(idPrefix),name,age:rollMinisterAge(20,45),civil,military,
+                loyalty:60+Math.floor(Math.random()*30),aptitude:Math.min(100,35+Math.floor(Math.random()*46)+aptitudeBonus),
+                avatar:getGenericAvatar(true,civil>=military),rarity:'common',rarityLabel:'普通人才',
+                isSpecial:false,specialId:null,recruitType:civil>=military?'文官':'武將'};
+        };
+        const drawRecruitCandidate = ({pity,owned,usedInBatch,usedNames,qualityBonus,idPrefix,skillState}) => {
+            const available=SPECIAL_PERSONS_ALL.filter(person=>!owned.has(person.key)&&!usedInBatch.has(person.key));
+            const remainingLegend=available.filter(person=>person.rarity==='legendary');
+            const remainingHistorical=available.filter(person=>person.rarity==='historical');
+            const pityTarget=remainingLegend.length?'legendary':remainingHistorical.length?'historical':null;
+            const roll=Math.random();
+            const specialRate=1+scaledSpecialConsortPercent(skillState,'wu_zetian',50)/100;
+            let tier='common';
+            if(pityTarget&&pity>=99)tier=pityTarget;
+            else if(roll<0.01*specialRate)tier='legendary';
+            else if(roll<0.10*specialRate)tier='historical';
+            const specialPool=tier==='legendary'?remainingLegend:tier==='historical'?remainingHistorical:[];
+            let candidate=null;
+            if(specialPool.length){
+                const person=specialPool[Math.floor(Math.random()*specialPool.length)];
+                usedInBatch.add(person.key);
+                const isMilitary=SPECIAL_PERSONS.military.some(item=>item.key===person.key);
+                candidate={...person,id:royalNewId(idPrefix),specialId:person.key,isSpecial:true,
+                    rarityLabel:tier==='legendary'?'傳奇':'歷史名臣／名將',recruitType:isMilitary?'武將':'文臣'};
+            }else{
+                candidate=createOrdinaryRecruitCandidate(usedNames,qualityBonus,idPrefix);
+            }
+            let nextPity=pity;
+            if(pityTarget)nextPity=candidate.specialId&&tier===pityTarget?0:Math.min(99,pity+1);
+            return {candidate:withMinisterEducationTalent(candidate),pity:nextPity};
+        };
+
+        // 單抽與十連使用同一招募池及同一保底進度；兩者都不消耗體力。
+        const handleSingleRecruit = () => {
+            const silverCost=getRecruitSilverCost(gameState,1);
+            if (Number(gameState.treasury) < silverCost) { showMessage(`科舉需要${silverCost}兩銀子`, 'error'); return; }
+            const pmStats = getOfficialStats(gameState.centralOfficials?.primeMinister);
+            const qualityBonus = Math.min(5,Math.floor((Number(pmStats.civil)||0)/20));
+            const draw=drawRecruitCandidate({pity:Math.max(0,Math.min(99,Number(gameState.recruitPity)||0)),
+                owned:getUnavailableSpecialIds(gameState),usedInBatch:new Set(),usedNames:(gameState.ministers||[]).map(m=>m.name),qualityBonus,idPrefix:'minister',skillState:gameState});
+            const newMinister={...draw.candidate,recruitedYear:gameState.dynastyYear||gameState.year,postHistory:[]};
+            setGameState(prev => {
+                if (Number(prev.treasury) < silverCost) return prev;
+                return {...prev, treasury:prev.treasury-silverCost,recruitPity:draw.pity,
+                    ministers:[...(prev.ministers || []), newMinister],
+                    recruitedSpecialIds:newMinister.specialId?[...new Set([...(prev.recruitedSpecialIds||[]),newMinister.specialId])]:(prev.recruitedSpecialIds||[]),
+                    recruitableSpecialIds:newMinister.specialId?(prev.recruitableSpecialIds||[]).filter(id=>id!==newMinister.specialId):(prev.recruitableSpecialIds||[])};
+            });
+            setRecruitReveal({source:'exam',title:'金榜題名・新官入朝',results:[newMinister]});
+            addLog(`【吏部科舉】支付銀${silverCost}，錄取${newMinister.name}（文${newMinister.civil}／武${newMinister.military}／忠${newMinister.loyalty}）${newMinister.specialId?'；特殊人才應召入朝。':''}保底進度${draw.pity}/100。`);
+        };

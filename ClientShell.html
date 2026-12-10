@@ -1,0 +1,387 @@
+      const qingCloudGas = (method, ...args) => new Promise((resolve, reject) => {
+          if (typeof google === 'undefined' || !google.script?.run) {
+              reject(new Error('Firebase 相容資料層尚未載入。'));
+              return;
+          }
+          const runner = google.script.run
+              .withSuccessHandler(result => {
+                  if(result && result.ok === false) {
+                      const error=new Error(result.error || '雲端操作失敗');
+                      error.conflict=!!result.conflict;
+                      reject(error);
+                  } else resolve(result);
+              })
+              .withFailureHandler(error => reject(new Error(error?.message || String(error || '雲端服務連線失敗'))));
+          try {
+              if (method === 'getCloudPublicConfig') runner.getCloudPublicConfig();
+              else if (method === 'getGoogleAuthUrl') runner.getGoogleAuthUrl(...args);
+              else if (method === 'consumeCloudLoginHandoff') runner.consumeCloudLoginHandoff(...args);
+              else if (method === 'logoutCloudSession') runner.logoutCloudSession(...args);
+              else if (method === 'listCloudSaves') runner.listCloudSaves(...args);
+              else if (method === 'loadCloudSave') runner.loadCloudSave(...args);
+              else if (method === 'saveCloudGame') runner.saveCloudGame(...args);
+              else if (method === 'renameCloudSave') runner.renameCloudSave(...args);
+              else if (method === 'deleteCloudSave') runner.deleteCloudSave(...args);
+              else if (method === 'getAnnouncements') runner.getAnnouncements(...args);
+              else if (method === 'listAnnouncementAdmin') runner.listAnnouncementAdmin(...args);
+              else if (method === 'canManageAnnouncements') runner.canManageAnnouncements(...args);
+              else if (method === 'saveAnnouncement') runner.saveAnnouncement(...args);
+              else if (method === 'deleteAnnouncement') runner.deleteAnnouncement(...args);
+              else reject(new Error('不支援的雲端操作。'));
+          } catch (error) {
+              reject(error);
+          }
+      });
+
+      const emperorAvatarDataBytes=value=>{
+          const encoded=String(value||'').split(',')[1]||'';
+          return Math.max(0,Math.floor(encoded.length*3/4)-(encoded.endsWith('==')?2:encoded.endsWith('=')?1:0));
+      };
+      const canvasToBoundedWebp=(canvas,maxBytes,qualities)=>{
+          for(const quality of qualities){
+              const value=canvas.toDataURL('image/webp',quality);
+              if(value.startsWith('data:image/webp;base64,')&&emperorAvatarDataBytes(value)<=maxBytes)return value;
+          }
+          throw new Error('圖片內容過於複雜，壓縮後仍超過容量限制，請改用較簡潔的圖片。');
+      };
+      const decodeAvatarUpload=async file=>{
+          if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('只支援 JPG、PNG 或 WebP 圖片。');
+          if(file.size>10*1024*1024)throw new Error('原始圖片不可超過 10MB。');
+          let source=null,objectUrl='';
+          try{
+              if(typeof createImageBitmap==='function'){
+                  try{source=await createImageBitmap(file,{imageOrientation:'from-image'});}
+                  catch(error){source=null;}
+              }
+              if(!source){
+                  objectUrl=URL.createObjectURL(file);
+                  source=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('無法解碼圖片。'));image.src=objectUrl;});
+              }
+              const width=Number(source.width||source.naturalWidth),height=Number(source.height||source.naturalHeight);
+              if(!width||!height)throw new Error('圖片尺寸無效。');
+              const side=Math.min(width,height),sx=(width-side)/2,sy=(height-side)/2;
+              const fullCanvas=document.createElement('canvas');fullCanvas.width=256;fullCanvas.height=256;
+              const fullContext=fullCanvas.getContext('2d',{alpha:false});
+              if(!fullContext)throw new Error('瀏覽器無法處理圖片畫布。');
+              fullContext.fillStyle='#f7f0e5';fullContext.fillRect(0,0,256,256);
+              fullContext.drawImage(source,sx,sy,side,side,0,0,256,256);
+              const full=canvasToBoundedWebp(fullCanvas,80*1024,[.86,.78,.70,.62,.54,.46]);
+              const boardCanvas=document.createElement('canvas');boardCanvas.width=96;boardCanvas.height=96;
+              const boardContext=boardCanvas.getContext('2d',{alpha:false});
+              if(!boardContext)throw new Error('瀏覽器無法產生排行榜縮圖。');
+              boardContext.fillStyle='#f7f0e5';boardContext.fillRect(0,0,96,96);
+              boardContext.drawImage(fullCanvas,0,0,96,96);
+              const leaderboard=canvasToBoundedWebp(boardCanvas,12*1024,[.82,.72,.62,.52,.42]);
+              const assetId=`custom_${betaHash(full).toString(16).padStart(8,'0')}`;
+              return {avatar:{kind:'custom',assetId},assets:{[assetId]:{full,leaderboard}}};
+          }finally{
+              if(source?.close)source.close();
+              if(objectUrl)URL.revokeObjectURL(objectUrl);
+          }
+      };
+      const EmperorAvatarSelector=({avatar,assets,onChange,dark=false})=>{
+          const [busy,setBusy]=useState(false),[error,setError]=useState('');
+          const fileRef=useRef(null);
+          const selectBuiltin=id=>{setError('');onChange({kind:'builtin',id},{});};
+          const upload=async event=>{
+              const file=event.target.files?.[0];event.target.value='';if(!file)return;
+              setBusy(true);setError('');
+              try{const prepared=await decodeAvatarUpload(file);onChange(prepared.avatar,prepared.assets);}
+              catch(uploadError){setError(uploadError.message||'圖片處理失敗');}
+              finally{setBusy(false);}
+          };
+          const custom=avatar?.kind==='custom',inheritedRoyal=avatar?.kind==='royal';
+          return <div className={`emperor-avatar-selector rounded-lg border p-3 ${dark?'border-amber-500/60 bg-stone-950/35':'border-amber-300 bg-amber-50'}`}>
+              <div className="flex items-center justify-between gap-3 mb-2"><b className={dark?'text-yellow-100':'text-red-950'}>皇帝頭像</b><span className="text-[11px] opacity-75">4款內建／自行上傳</span></div>
+              <div className="emperor-avatar-options grid grid-cols-4 gap-2">{EMPEROR_AVATAR_IDS.map((id,index)=><button type="button" key={id} onClick={()=>selectBuiltin(id)} className={`rounded-lg border-2 p-1 ${avatar?.kind==='builtin'&&avatar.id===id?'border-yellow-400 bg-yellow-100/20':'border-transparent bg-white/10'}`} aria-label={`選擇皇帝頭像${index+1}`}><EmperorAvatar avatar={{kind:'builtin',id}} className="w-full aspect-square rounded-md" /></button>)}</div>
+              <div className="emperor-avatar-upload mt-3 flex items-center gap-3">
+                  {(custom||inheritedRoyal)&&<div className="shrink-0 text-center"><EmperorAvatar avatar={avatar} assets={assets} className="w-16 h-16 rounded-lg border-2 border-emerald-500" label="目前皇帝頭像"/><div className="mt-1 text-[10px] opacity-75">{custom?'自訂圖片':'繼位人物圖'}</div></div>}
+                  <button type="button" disabled={busy} onClick={()=>fileRef.current?.click()} className={`flex-1 rounded px-3 py-2 text-sm font-bold ${dark?'bg-emerald-800 text-white':'bg-emerald-700 text-white'} disabled:opacity-50`}>{busy?'正在裁切與壓縮…':'📷 上傳自己的圖片'}</button>
+                  <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} className="hidden" />
+              </div>
+              <p className={`mt-2 text-[11px] leading-5 ${dark?'text-amber-100/80':'text-stone-600'}`}>圖片會置中裁切為正方形。提交排行榜後，96×96裁切縮圖會在排行榜詳細資料中公開；原始檔不會上傳。</p>
+              {error&&<p className="mt-2 rounded bg-red-100 px-2 py-1 text-xs text-red-800">{error}</p>}
+          </div>;
+      };
+
+      const StartScreen = ({ onStart, onSettings, onHelp, onUpdates, onAnnouncements, announcementCount, onCloud, cloudStatus, pendingCloudSlot, replacingCloudSlot, onCancelCloud, cloudBusy, cloudDraft, cloudOperation, audioMuted, onToggleAudio }) => {
+          const [era, setEra] = useState(() => cloudDraft?.payload?.gameState?.eraName||generateRandomEraName());
+          const [name, setName] = useState(() => cloudDraft?.payload?.gameState?.playerName||generateRandomEmperorName());
+          const [avatar,setAvatar]=useState(()=>cloudDraft?.payload?.gameState?.emperorAvatar||emperorBuiltinAvatar(EMPEROR_AVATAR_IDS[0]));
+          const [avatarAssets,setAvatarAssets]=useState(()=>cloudDraft?.payload?.gameState?.emperorAvatarAssets||{});
+          const [gameMode,setGameMode]=useState(()=>cloudDraft?.payload?.gameState?.gameMode==='challenge'?'challenge':'standard');
+          const [campaignVersion,setCampaignVersion]=useState(()=>cloudDraft?campaignRulesVersionOf(cloudDraft.payload?.gameState):CAMPAIGN_RULES_VERSION);
+          const [challengeConfig,setChallengeConfig]=useState(()=>normalizeChallengeConfig(cloudDraft?.payload?.gameState?.challengeConfig));
+          const changeAvatar=(next,newAssets)=>{setAvatar(next);setAvatarAssets(next.kind==='custom'?{...avatarAssets,...newAssets}:{});};
+          const randomizeBoth = () => { setEra(generateRandomEraName()); setName(generateRandomEmperorName()); };
+          const challengePoints=calculateChallengePoints(challengeConfig),challengeTier=challengeTierOf(challengePoints);
+          const setChallengeRank=(id,rank)=>setChallengeConfig(previous=>normalizeChallengeConfig({...previous,[id]:rank}));
+          return (
+              <div className="start-screen-overlay fixed inset-0 bg-stone-900 flex flex-col items-center justify-center z-[60] text-amber-50 animate-in fade-in overflow-hidden p-3">
+                  <div className="start-screen-card bg-red-900/80 rounded-lg border-4 border-yellow-600 shadow-2xl w-full text-center">
+                      <header className="start-screen-header">
+                        <div className="start-screen-title-row"><Crown /><div><h1 className="text-3xl md:text-4xl font-serif font-bold text-yellow-100">大清帝國模擬器</h1><p className="text-amber-200/80 text-sm">治國平天下，開創萬世基業</p></div><p className="start-screen-version text-xs text-amber-200/70">遊戲版本 {APP_VERSION}</p></div>
+                      <div className="start-screen-toolbar flex flex-wrap justify-center gap-2">
+                          <button onClick={onUpdates} className="bg-amber-600/60 text-white text-sm px-3 py-2 rounded">📜 更新說明</button>
+                          <button onClick={onAnnouncements} className="relative bg-amber-700 text-white text-sm px-3 py-2 rounded">📣 遊戲公告{announcementCount>0&&<span className="ml-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px]">{announcementCount}</span>}</button>
+                          <button onClick={onHelp} className="bg-amber-600/60 text-white text-sm px-3 py-2 rounded">❓ 玩法說明</button>
+                          <button onClick={onSettings} className="bg-stone-700 text-white text-sm px-3 py-2 rounded">⚙ 系統設定／存檔</button>
+                          <button onClick={onCloud} className="bg-blue-700 text-white text-sm px-3 py-2 rounded">☁️ {cloudStatus || 'Google 登入／雲端存檔'}</button>
+                          <button onClick={onToggleAudio} aria-pressed={!audioMuted} className="bg-stone-700 text-white text-sm px-3 py-2 rounded">{audioMuted?'🔇 開啟音訊':'🔊 靜音'}</button>
+                      </div>
+                      </header>
+                      {pendingCloudSlot&&<div className="start-screen-cloud-note rounded border border-sky-400 bg-sky-950/60 p-3 text-sm text-sky-100">☁️ {replacingCloudSlot?`新遊戲將沿用並覆蓋雲端槽位 ${pendingCloudSlot}`:`新遊戲目標為雲端槽位 ${pendingCloudSlot}`}。雲端寫入成功後才會取代目前進度。</div>}
+                      <fieldset disabled={cloudBusy||!!cloudDraft} className="start-screen-fieldset text-left">
+                        <div className="start-screen-layout">
+                          <div className="start-screen-primary">
+                          <div className="start-screen-mode">
+                              <label className="block text-xs font-bold text-yellow-200 mb-2">遊戲模式</label>
+                              <div className="grid grid-cols-2 gap-2">
+                                  <button type="button" onClick={()=>setGameMode('standard')} className={`rounded-lg border-2 p-3 text-left ${gameMode==='standard'?'border-yellow-400 bg-yellow-500/20':'border-stone-600 bg-stone-900/40'}`}><b className="block">👑 一般模式</b><span className="text-[11px] text-amber-100/75">現行規則與一般排行榜</span></button>
+                                  <button type="button" onClick={()=>setGameMode('challenge')} className={`rounded-lg border-2 p-3 text-left ${gameMode==='challenge'?'border-red-300 bg-red-700/50':'border-stone-600 bg-stone-900/40'}`}><b className="block">🔥 挑戰模式</b><span className="text-[11px] text-amber-100/75">自選負面效果，成績獨立計算</span></button>
+                              </div>
+                          </div>
+                          <div className="start-war-rules">
+                              <label className="block text-xs font-bold text-yellow-200 mb-2">戰爭規則（登基後永久鎖定）</label>
+                              <div className="grid grid-cols-2 gap-2">
+                                  <button type="button" onClick={()=>setCampaignVersion(CAMPAIGN_RULES_VERSION)} className={`rounded-lg border-2 p-3 text-left ${campaignVersion===CAMPAIGN_RULES_VERSION?'border-emerald-300 bg-emerald-800/55':'border-stone-600 bg-stone-900/40'}`}><b className="block">🗺️ 新版25關戰役制</b><span className="text-[11px] text-amber-100/75">分段進攻、情報與前線反攻</span></button>
+                                  <button type="button" onClick={()=>setCampaignVersion(0)} className={`rounded-lg border-2 p-3 text-left ${campaignVersion===0?'border-sky-300 bg-sky-900/55':'border-stone-600 bg-stone-900/40'}`}><b className="block">⚔️ 經典10國單戰制</b><span className="text-[11px] text-amber-100/75">一戰攻下一國，供比較測試</span></button>
+                              </div>
+                          </div>
+                          {gameMode==='challenge'&&<div className="start-challenge-panel rounded-xl border-2 border-red-400/70 bg-stone-950/55 p-3">
+                              <div className="flex items-center justify-between gap-3 mb-3"><div><b className="text-red-100">挑戰條件</b><p className="text-[11px] text-amber-100/70">至少選擇一項；登基後永久鎖定。</p></div><span className={`rounded-full border px-3 py-1 text-xs font-bold ${challengeTier.color}`}>{challengeTier.label}・{challengePoints}分</span></div>
+                              <div className="start-challenge-grid grid grid-cols-1 sm:grid-cols-2 gap-2">{CHALLENGE_DEBUFFS.map(item=>{const rank=challengeConfig[item.id]||0;return <div key={item.id} className={`rounded-lg border p-2 ${rank?'border-amber-400 bg-red-950/60':'border-stone-600 bg-stone-900/60'}`}>
+                                  <div className="flex justify-between gap-2"><span className="text-sm font-bold">{item.icon} {item.name}</span><span className="text-[10px] text-amber-200">{rank?`${item.points[rank-1]}分`:'未啟用'}</span></div>
+                                  <p className="text-[10px] text-amber-100/70 my-1">{item.description}</p>
+                                  <div className="grid grid-cols-4 gap-1">{[0,1,2,3].map(level=><button type="button" key={level} onClick={()=>setChallengeRank(item.id,level)} className={`rounded py-1 text-[10px] ${rank===level?'bg-amber-500 text-stone-950 font-bold':'bg-stone-700 text-stone-100'}`}>{level===0?'無':`${['Ⅰ','Ⅱ','Ⅲ'][level-1]} ${item.id==='corruptionFloor'?item.values[level-1]+'%':item.id==='stabilityDrain'?'-'+item.values[level-1]:(item.id==='enemyPower'||item.id==='energyCost'?'+':'-')+item.values[level-1]+'%'}`}</button>)}</div>
+                              </div>})}</div>
+                          </div>}
+                          <div className="start-name-grid">
+                          <div>
+                              <label className="block text-xs font-bold text-yellow-200 mb-1">擬定年號</label>
+                              <div className="flex gap-2">
+                                  <input type="text" value={era} onChange={e => setEra(e.target.value)} maxLength={4} className="flex-1 min-w-0 bg-stone-800 border border-stone-600 rounded p-2 text-white focus:border-yellow-500 focus:outline-none" placeholder="例如：康熙" />
+                                  <button type="button" onClick={() => setEra(generateRandomEraName())} className="px-3 rounded bg-amber-700 text-white border border-amber-500 hover:bg-amber-600" title="隨機產生年號">🎲</button>
+                              </div>
+                          </div>
+                          <div>
+                              <label className="block text-xs font-bold text-yellow-200 mb-1">皇帝姓名</label>
+                              <div className="flex gap-2">
+                                  <input type="text" value={name} onChange={e => setName(e.target.value)} maxLength={16} className="flex-1 min-w-0 bg-stone-800 border border-stone-600 rounded p-2 text-white focus:border-yellow-500 focus:outline-none" placeholder="例如：愛新覺羅·玄燁" />
+                                  <button type="button" onClick={() => setName(generateRandomEmperorName())} className="px-3 rounded bg-amber-700 text-white border border-amber-500 hover:bg-amber-600" title="隨機產生皇帝姓名">🎲</button>
+                              </div>
+                          </div>
+                          </div>
+                          <button type="button" onClick={randomizeBoth} className="start-random-all w-full py-2 rounded border border-amber-400/60 bg-amber-950/40 text-amber-100 text-sm hover:bg-amber-900">🎲 年號與皇帝姓名全部隨機</button>
+                          </div>
+                          <aside className="start-screen-profile">
+                          <EmperorAvatarSelector avatar={avatar} assets={avatarAssets} onChange={changeAvatar} dark />
+                          </aside>
+                        </div>
+                      </fieldset>
+                      <div className="start-screen-actions"><button disabled={cloudBusy||(gameMode==='challenge'&&challengePoints<=0)} onClick={() => onStart(era,name,{avatar,assets:avatarAssets,gameMode,challengeConfig,campaignVersion})} className="w-full bg-yellow-600 text-white py-3 rounded font-bold text-lg shadow-lg hover:bg-yellow-500 transition-transform hover:scale-[1.01] disabled:opacity-40 disabled:cursor-not-allowed">{cloudBusy?cloudOperation:pendingCloudSlot?(replacingCloudSlot?'登基並覆蓋原槽位':cloudDraft?'重試建立雲端存檔':gameMode==='challenge'?`開始${challengeTier.label}挑戰（建立雲端新遊戲）`:'登基大典（建立雲端新遊戲）'):gameMode==='challenge'?(challengePoints?`開始${challengeTier.label}挑戰（${challengePoints}分）`:'請先選擇至少一項挑戰條件'):'登基大典（開始新遊戲）'}</button>
+                      {pendingCloudSlot&&<button type="button" disabled={cloudBusy} onClick={onCancelCloud} className="mt-2 w-full rounded border border-amber-500 px-3 py-2 text-sm disabled:opacity-50">{replacingCloudSlot?'保留原結局並取消':'取消建立'}</button>}</div>
+                  </div>
+              </div>
+          );
+      };
+
+      const SystemSettingsModal = ({ onClose, onSave, onLoad, onExport, onDownload, onImport, onRestart, onReplayOpening, onAvatarChange, emperorAvatar, emperorAvatarAssets, autoSaveStatus, isGameStarted, preferences, setPreferences, preferenceGame, gameState }) => (
+          <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[85] p-4 animate-in fade-in">
+              <div className="bg-stone-100 rounded-xl border-4 border-amber-600 shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5">
+                  <div className="screen-modal-header flex items-center justify-between gap-3 mb-2">
+                      <h3 className="text-2xl font-bold text-red-950 font-serif">⚙ 系統設定・存檔管理</h3>
+                      <button onClick={onClose} className="px-3 py-1 rounded bg-stone-200 text-stone-700 font-bold">關閉</button>
+                  </div>
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 mb-4 text-sm text-emerald-900">
+                      <b>即時存檔：{autoSaveStatus}</b>
+                      <div className="text-xs mt-1">遊戲進度會自動保存在目前瀏覽器；下載備份可另存到電腦或雲端。</div>
+                  </div>
+                  <PlayerPreferenceControls preferences={preferences} setPreferences={setPreferences} gameState={preferenceGame}/>
+                  {isGameStarted&&<button onClick={onReplayOpening} className="mb-4 w-full rounded-lg border border-amber-500 bg-amber-100 p-3 font-bold text-amber-950">🎬 重播開局動畫</button>}
+                  {isGameStarted&&<div className="rounded-lg border-2 border-amber-300 bg-amber-50 p-3 mb-4 text-sm text-red-950">
+                      <div className="flex justify-between gap-2"><b>⚔️ 戰爭規則</b><b>{campaignRulesLabel(gameState)}</b></div>
+                      <p className="text-xs mt-1">此規則已在登基時鎖定，繼位與讀取存檔後仍持續生效。</p>
+                  </div>}
+                  {isGameStarted&&gameState?.gameMode==='challenge'&&<div className="rounded-lg border-2 border-red-300 bg-red-50 p-3 mb-4 text-sm text-red-950">
+                      <div className="flex justify-between gap-2"><b>🔥 挑戰模式・{challengeTierOf(gameState.challengePoints).label}</b><b>{gameState.challengePoints}分</b></div>
+                      <p className="text-xs mt-1 mb-2">挑戰條件已在登基時鎖定，繼位與讀取存檔後仍持續生效。</p>
+                      <ul className="text-xs list-disc pl-5 space-y-1">{challengeSummary(gameState).map(text=><li key={text}>{text}</li>)}</ul>
+                  </div>}
+                  {isGameStarted&&<div className="mb-4"><EmperorAvatarSelector avatar={emperorAvatar} assets={emperorAvatarAssets} onChange={onAvatarChange}/></div>}
+                  <div className="grid grid-cols-2 gap-2">
+                      <button disabled={!isGameStarted} onClick={onSave} className="p-3 rounded bg-stone-700 text-white font-bold disabled:opacity-40">💾 立即存檔</button>
+                      <button onClick={onLoad} className="p-3 rounded bg-stone-700 text-white font-bold">📂 讀取本機存檔</button>
+                      <button disabled={!isGameStarted} onClick={onExport} className="p-3 rounded bg-stone-700 text-white font-bold disabled:opacity-40">📋 複製存檔代碼</button>
+                      <button disabled={!isGameStarted} onClick={onDownload} className="p-3 rounded bg-indigo-700 text-white font-bold disabled:opacity-40">📄 下載備份</button>
+                      <button onClick={onImport} className="col-span-2 p-3 rounded bg-blue-800 text-white font-bold">📥 導入存檔（TXT／JSON／代碼）</button>
+                  </div>
+                  <div className="mt-4 border-t border-stone-300 pt-4">
+                      <div className="font-bold text-red-900 mb-1">重新開始新遊戲</div>
+                      <p className="text-xs text-stone-600 mb-3">清除目前王朝、成就與本機進度；雲端排行榜舊紀錄不會刪除，新遊戲會使用全新的遊戲編號。</p>
+                      <button disabled={!isGameStarted} onClick={onRestart} className="w-full p-3 rounded bg-red-900 text-white font-bold disabled:opacity-40">🆕 重新開始新遊戲</button>
+                  </div>
+              </div>
+          </div>
+      );
+
+      const RestartConfirmModal = ({ onCancel, onConfirm, onLocal, cloudSlot }) => (
+          <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[95] p-4 animate-in fade-in">
+              <div className="bg-stone-100 rounded-xl border-4 border-red-800 shadow-2xl max-w-md w-full p-6">
+                  <h3 className="text-2xl font-bold text-red-950 text-center mb-3">確定重新開始？</h3>
+                  <p className="text-sm text-stone-700 leading-6">這會清除目前王朝、皇室、官員、土地、國庫、科技、起居注及已解鎖成就，並返回開局命名畫面。</p>
+                  <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded p-3 mt-3">{cloudSlot?`預設沿用雲端槽位 ${cloudSlot}，新局寫入成功後才覆蓋舊結局；也可以改為只在本機開始。`:'雲端排行榜的舊局成績會保留；新局會建立新的遊戲 ID，獨立累積排行榜成績。'} 已下載到電腦的備份檔不會被刪除。</p>
+                  <div className={`grid gap-2 mt-5 ${cloudSlot?'grid-cols-1 sm:grid-cols-3':'grid-cols-2'}`}>
+                      <button onClick={onCancel} className="flex-1 py-3 rounded bg-stone-300 text-stone-800 font-bold">取消</button>
+                      {cloudSlot&&<button onClick={onLocal} className="flex-1 py-3 rounded bg-stone-700 text-white font-bold">改用本機新遊戲</button>}
+                      <button onClick={onConfirm} className="flex-1 py-3 rounded bg-red-900 text-white font-bold">{cloudSlot?`沿用槽位 ${cloudSlot}`:'確認重新開始'}</button>
+                  </div>
+              </div>
+          </div>
+      );
+
+      const ImportModal = ({ onClose, onImport }) => {
+          const [inputVal, setInputVal] = useState('');
+          const [error, setError] = useState('');
+          const [reading, setReading] = useState(false);
+          const fileRef = useRef(null);
+          const submitImport = () => {
+              setError('');
+              const result = onImport(inputVal);
+              if (result && !result.ok) setError(result.error || '讀檔失敗');
+          };
+          const loadFile = (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              setReading(true);
+              setError('');
+              const reader = new FileReader();
+              reader.onload = () => {
+                  const text=String(reader.result || '');
+                  setInputVal(text);
+                  const result=onImport(text);
+                  if(result&&!result.ok)setError(result.error||'讀檔失敗');
+                  setReading(false);
+              };
+              reader.onerror = () => {
+                  setError('無法讀取檔案，請選擇先前導出的 TXT 或 JSON 存檔。');
+                  setReading(false);
+              };
+              reader.readAsText(file, 'UTF-8');
+              event.target.value = '';
+          };
+          return (
+              <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[70] p-4 animate-in fade-in">
+                  {reading&&<div className="fixed inset-0 z-[300] flex flex-col items-center justify-center gap-4 bg-amber-50 text-amber-950" role="status" aria-live="polite"><div className="h-12 w-12 animate-spin rounded-full border-4 border-amber-200 border-t-red-900"></div><h2 className="font-serif text-2xl font-bold">大清帝國載入中</h2><p>正在讀取並驗證備份檔…</p></div>}
+                  <div className="bg-stone-100 p-6 rounded-lg max-w-lg w-full border-4 border-yellow-600 shadow-2xl">
+                      <h3 className="text-2xl font-bold mb-4 text-yellow-900 font-serif text-center">導入存檔</h3>
+                      <p className="text-sm text-gray-600 mb-2">貼上完整的存檔代碼，或選擇先前下載的備份檔（支援舊版 Base64、新版代碼與 JSON）。</p>
+                      <textarea className="w-full h-36 p-2 border rounded bg-white text-xs font-mono mb-2 focus:border-yellow-500 focus:outline-none" value={inputVal} onChange={(e) => { setInputVal(e.target.value); setError(''); }} placeholder="貼上完整的存檔代碼..." />
+                      <input ref={fileRef} type="file" accept=".txt,.json,text/plain,application/json" onChange={loadFile} className="hidden" />
+                      <button type="button" onClick={() => fileRef.current?.click()} className="w-full mb-3 bg-indigo-100 text-indigo-900 border border-indigo-300 py-2 rounded font-bold hover:bg-indigo-200">📁 選擇備份檔（TXT / JSON）</button>
+                      {error && <div role="alert" className="mb-3 p-2 text-sm rounded bg-red-50 border border-red-300 text-red-800 break-words">{error}</div>}
+                      <div className="flex gap-3">
+                          <button onClick={onClose} className="flex-1 bg-gray-300 text-gray-700 py-2 rounded font-bold hover:bg-gray-400">取消</button>
+                          <button disabled={reading || !inputVal.trim()} onClick={submitImport} className="flex-1 bg-yellow-600 disabled:opacity-50 text-white py-2 rounded font-bold hover:bg-yellow-500">{reading ? '讀取檔案中...' : '確認導入'}</button>
+                      </div>
+                  </div>
+              </div>
+          );
+      };
+
+      // 同時支援傳統 Base64、帶換行的 Base64、URL-safe Base64、JSON 及新版備份格式。
+      const decodeSaveText = (input) => {
+          let text = String(input || '').replace(/^\uFEFF/, '').trim();
+          if (!text) throw new Error('請先貼上代碼或選擇備份檔。');
+          text = text.replace(/^```(?:json|text)?\s*/i, '').replace(/\s*```$/, '').trim();
+          if (text.startsWith('{')) {
+              try { return JSON.parse(text); }
+              catch (_) { throw new Error('JSON 存檔格式不完整或已損壞。'); }
+          }
+          text = text.replace(/^qing-save\s*:\s*/i, '')
+                     .replace(/^data:[^,]+,/, '')
+                     .replace(/\s+/g, '')
+                     .replace(/-/g, '+').replace(/_/g, '/');
+          if (!/^[A-Za-z0-9+/]*={0,2}$/.test(text) || text.length % 4 === 1) {
+              throw new Error('代碼含有無效字元，請重新複製完整的存檔代碼。');
+          }
+          let bytes;
+          try { bytes = atob(text.padEnd(Math.ceil(text.length / 4) * 4, '=')); }
+          catch (_) { throw new Error('Base64 代碼不完整或格式錯誤。'); }
+          try {
+              const array = Uint8Array.from(bytes, char => char.charCodeAt(0));
+              const json = typeof TextDecoder !== 'undefined'
+                  ? new TextDecoder('utf-8', {fatal: true}).decode(array)
+                  : decodeURIComponent(Array.from(array, b => '%' + b.toString(16).padStart(2,'0')).join(''));
+              return JSON.parse(json.replace(/^\uFEFF/, ''));
+          } catch (_) {
+              throw new Error('存檔內容無法解析，可能複製不完整或不是本遊戲的存檔。');
+          }
+      };
+      const encodeSaveText = (payload) => {
+          const json = JSON.stringify(payload);
+          const bytes = typeof TextEncoder !== 'undefined'
+              ? new TextEncoder().encode(json)
+              : Uint8Array.from(unescape(encodeURIComponent(json)), c => c.charCodeAt(0));
+          // 以小批次組合避免大量字串產生堆疊溢位。
+          let binary = '';
+          for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+          return btoa(binary);
+      };
+
+      // 自動存檔：同步寫入同一瀏覽器的 localStorage，不依賴 Google Drive。
+      const QING_SAVE_KEY = 'qing_saveData';
+      const cleanGameStateForSave = (state) => {
+          const { logsAdd: _unused, ...rest } = normalizeTerritoryState(state);
+          // 相容舊版圖片存檔：避免把龐大的 base64 圖片再度存入。
+          return normalizeChallengeState(normalizeCampaignState(normalizeEmperorAvatarState({
+              ...rest,
+              ministers: (rest.ministers || []).map(m => ({...m, avatar: typeof m.avatar === 'string' && m.avatar.startsWith('data:') ? '👤' : m.avatar})),
+              consorts: (rest.consorts || []).map(c => ({...c, avatar: typeof c.avatar === 'string' && c.avatar.startsWith('data:') ? '🌸' : c.avatar})),
+              historicalConsorts: (rest.historicalConsorts || []).map(record => ({
+                  ...record,
+                  consorts: (record.consorts || []).map(c => ({...c, avatar: typeof c.avatar === 'string' && c.avatar.startsWith('data:') ? '🌸' : c.avatar}))
+              })),
+              childrenList: (rest.childrenList || []).map(c => ({...c, avatar: typeof c.avatar === 'string' && c.avatar.startsWith('data:') ? '👤' : c.avatar}))
+          })));
+      };
+      // 官職空缺清單：只統計需要正式任命的中央三職與各省總督、巡撫。
+      // 兵部戰時主將、副將、軍師屬臨時出征配置，不納入常設官職空缺總數。
+
+      // Keep the input mounted during parent updates and let the browser own the IME buffer.
+      const GameDialogModal = ({dialog,onResolve}) => {
+          const input=useRef(null);
+          const composing=useRef(false);
+          const lastCompositionEnd=useRef(-Infinity);
+          const isPrompt=dialog.type==='prompt';
+          const danger=dialog.danger!==false;
+          const submit=()=>{
+              if(!composing.current)onResolve(isPrompt?input.current.value:true);
+          };
+          const onPromptKey=event=>{
+              if(event.key!=='Enter')return;
+              const native=event.nativeEvent;
+              if(composing.current||native?.isComposing||event.keyCode===229||native?.keyCode===229)return;
+              event.preventDefault();
+              // Some keyboards dispatch the candidate Enter just after compositionend.
+              if(event.timeStamp-lastCompositionEnd.current<40)return;
+              submit();
+          };
+          return <div className="fixed inset-0 z-[260] bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="game-dialog-title">
+              <div className={`w-full max-w-md overflow-hidden rounded-xl border-4 bg-[#fffdf5] shadow-2xl ${danger?'border-red-900':'border-amber-600'}`}>
+                  <div className={`p-4 text-center ${danger?'bg-red-950 text-amber-50':'bg-amber-100 text-amber-950'}`}><h2 id="game-dialog-title" className="font-serif text-2xl font-bold">{dialog.title||(isPrompt?'✍️ 御前輸入':'📜 御前確認')}</h2></div>
+                  <div className="p-5"><p id="game-dialog-message" className="whitespace-pre-wrap text-sm leading-7 text-stone-800">{dialog.message}</p>
+                      {isPrompt&&<input ref={input} autoFocus lang="zh-Hant" aria-labelledby="game-dialog-message" defaultValue={dialog.value} maxLength={dialog.maxLength||100}
+                          onCompositionStart={()=>{composing.current=true;}}
+                          onCompositionEnd={event=>{composing.current=false;lastCompositionEnd.current=event.timeStamp;}}
+                          onKeyDown={onPromptKey} className="mt-4 w-full rounded border-2 border-amber-300 bg-white p-3 text-stone-900 outline-none focus:border-amber-600" />}
+                  </div>
+                  <div className={`grid ${dialog.alternateLabel?'grid-cols-2':dialog.thirdLabel?'grid-cols-1 sm:grid-cols-3':'grid-cols-2'} gap-3 border-t bg-white p-4`}>
+                      <button onClick={()=>onResolve(isPrompt?null:false)} className="rounded bg-stone-200 px-4 py-3 font-bold text-stone-800">{dialog.cancelLabel||'取消'}</button>
+                      {dialog.thirdLabel&&<button onClick={()=>onResolve('third')} className="rounded bg-indigo-700 px-4 py-3 font-bold text-white">{dialog.thirdLabel}</button>}
+                      {dialog.alternateLabel&&<button onClick={()=>onResolve('alternate')} className="rounded bg-stone-700 px-4 py-3 font-bold text-white">{dialog.alternateLabel}</button>}
+                      <button onPointerDown={event=>{if(composing.current)event.preventDefault();}} onClick={submit} className={`rounded px-4 py-3 font-bold text-white ${danger?'bg-red-900':'bg-amber-700'}`}>{dialog.confirmLabel||'確定'}</button>
+                  </div>
+              </div>
+          </div>;
+      };

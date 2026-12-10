@@ -1,0 +1,25 @@
+{
+  "name": "dachikingdom-spa01",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/generate-game.mjs",
+    "dev": "npm run generate && vite",
+    "build": "npm run generate && vite build",
+    "preview": "vite preview",
+    "verify": "npm run build && node scripts/verify-build.mjs"
+  },
+  "dependencies": {
+    "firebase": "^11.3.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.2",
+    "tailwindcss": "3.4.18",
+    "vite": "^6.1.0"
+  }
+}
