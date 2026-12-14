@@ -7,5 +7,6 @@ __pycache__/
 .env.local
 .env.*.local
 firebase-debug.log
+gha-creds-*.json
 src/generated/Game.tsx
 src/generated/game.css

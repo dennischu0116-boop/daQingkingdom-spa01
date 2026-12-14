@@ -48,6 +48,29 @@ npx firebase-tools deploy --only firestore,hosting
 
 Firebase Hosting 已設定所有未知路徑回到 `index.html`，符合 SPA 作業要求。
 
+## GitHub 一鍵部署
+
+Repository 的 Actions Secrets 設定完成後，不需要在本機執行 Firebase CLI：
+
+1. GitHub repository → Actions。
+2. 左側選擇 `Deploy Firebase`。
+3. 右上角選擇 `Run workflow`，branch 保持 `main`。
+4. 再按一次綠色的 `Run workflow`。
+
+工作流程會依序執行 TypeScript 檢查、正式建置，並部署 Firestore Rules、Indexes 與 Firebase Hosting。需要以下 GitHub Actions Secrets：
+
+```text
+VITE_FIREBASE_API_KEY
+VITE_FIREBASE_AUTH_DOMAIN
+VITE_FIREBASE_PROJECT_ID
+VITE_FIREBASE_STORAGE_BUCKET
+VITE_FIREBASE_MESSAGING_SENDER_ID
+VITE_FIREBASE_APP_ID
+FIREBASE_SERVICE_ACCOUNT
+```
+
+`FIREBASE_SERVICE_ACCOUNT` 必須是 Firebase 專案服務帳戶的完整 JSON，只能存入 GitHub Secret，不可提交到 repository。
+
 ## 公告管理員
 
 一般玩家無法自行取得公告管理權。先用 Google 登入一次，從 Authentication 找到該帳號的 UID，再由 Firebase Console 手動建立：
@@ -67,6 +90,7 @@ npm run dev       # 本機開發伺服器
 npm run typecheck # 產生 TSX 並執行 TypeScript 型別檢查
 npm run build     # 產生 dist/
 npm run verify    # 建置並檢查 SPA、Firebase 設定與素材
+npm run deploy:firebase -- --project PROJECT_ID # 部署 Firestore 與 Hosting
 npm run preview   # 預覽正式建置
 ```
 

@@ -211,9 +211,9 @@ https://PROJECT_ID.web.app
 4. 新增布林欄位：`enabled = true`。
 5. 玩家不能從瀏覽器自行新增或修改管理員文件。
 
-## 第十一階段：GitHub Actions 自動部署（選用）
+## 第十一階段：GitHub Actions 一鍵部署
 
-專案已包含 `.github/workflows/deploy-hosting.yml`。若要使用工作流程，需在 GitHub repository → Settings → Secrets and variables → Actions 建立：
+專案已包含 `.github/workflows/deploy-hosting.yml`。這個工作流程會自動完成 TypeScript 檢查、正式建置、Firestore Rules、Indexes 與 Firebase Hosting 部署。第一次使用前，需在 GitHub repository → Settings → Secrets and variables → Actions 建立：
 
 ```text
 VITE_FIREBASE_API_KEY
@@ -227,7 +227,16 @@ FIREBASE_SERVICE_ACCOUNT
 
 `FIREBASE_SERVICE_ACCOUNT` 是完整 JSON，屬於敏感伺服器憑證，只能存入 GitHub Actions Secret，不可提交成檔案，也不要貼入本文件。
 
-若只是第一次交作業，建議先使用本機 Firebase CLI 部署，流程較簡單；確認可運作後再設定自動部署。
+七筆 Secrets 完成後：
+
+1. 開啟 GitHub repository 上方的 `Actions`。
+2. 左側點選 `Deploy Firebase`。
+3. 右側點選 `Run workflow`。
+4. Branch 保持 `main`。
+5. 按綠色的 `Run workflow`。
+6. 點進新產生的執行紀錄，等待所有步驟出現綠色勾勾。
+
+以後程式更新時，只要先把更新推送到 GitHub，再重複上述六個步驟，不需要從本機執行 Firebase 部署指令。
 
 ## 第十二階段：正式驗收
 

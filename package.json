@@ -8,6 +8,7 @@
     "dev": "npm run generate && vite",
     "typecheck": "npm run generate && tsc --noEmit",
     "build": "npm run generate && vite build",
+    "deploy:firebase": "npx --yes firebase-tools@15.39.0 deploy --only firestore,hosting --non-interactive",
     "preview": "vite preview",
     "verify": "npm run typecheck && npm run build && node scripts/verify-build.mjs"
   },
