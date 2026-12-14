@@ -137,8 +137,10 @@
       const courtAppointedMinisters=state=>{const ids=courtAppointedMinisterIds(state);return (state.ministers||[]).filter(m=>ids.has(String(m.id)));};
       const courtDiplomacyTargets=state=>{
         const diplomacy=normalizeEnemyDiplomacy(state.enemyDiplomacy);
-        return ENEMIES.filter((enemy,index)=>!warEnemyDefeated(state,enemy,index)&&diplomacy[enemy.id].relation<100&&
+        const original=FOREIGN_NATIONS.filter(enemy=>!foreignNationIsSubject(state,enemy.id)&&diplomacy[enemy.id].relation<100&&
           !(state.pendingBattleLines||[]).some(line=>(line.attackers||[]).some(attacker=>attacker.enemyId===enemy.id)));
+        const subjects=FOREIGN_NATIONS.filter(country=>foreignNationIsSubject(state,country.id)&&diplomacy[country.id]?.relation<100);
+        return [...original,...subjects];
       };
       const courtEventEligible=(event,state)=>{
         if(event.category==='diplomacy')return courtDiplomacyTargets(state).length>0;
@@ -259,7 +261,7 @@
         if(effect.dynamicSilver){const raw=Number(effect.dynamicSilver.base)+(Number(baseline.revenue)||0)*Number(effect.dynamicSilver.rate||0);silver+=effect.dynamicSilver.stat?improvePositive(Math.round(raw),state,effect.dynamicSilver.stat):Math.round(raw);}
         if(effect.dynamicCost)silver-=Math.round(Number(effect.dynamicCost.base)+(Number(baseline.revenue)||0)*Number(effect.dynamicCost.rate||0));
         if(silver){next.treasury=Math.max(0,(Number(next.treasury)||0)+silver);details.push(`國庫${silver>0?'+':''}${silver}兩`);}
-        if(effect.stability){next.stability=Math.max(0,(Number(next.stability)||0)+Number(effect.stability));details.push(`民心${effect.stability>0?'+':''}${effect.stability}`);}
+        if(effect.stability){next.stability=Math.max(0,(Number(next.stability)||0)+Number(effect.stability));details.push(`民心${effect.stability>0?'+':''}${effect.stability}點`);}
         if(effect.relation&&instance.targetEnemyId){
           const diplomacy=normalizeEnemyDiplomacy(next.enemyDiplomacy),old=diplomacy[instance.targetEnemyId],gain=positiveDiplomacyGain(next,effect.relation),actual=Math.min(gain,100-old.relation);
           next.enemyDiplomacy={...diplomacy,[instance.targetEnemyId]:{...old,relation:old.relation+actual}};
@@ -267,8 +269,8 @@
         }
         let army=Number(effect.army)||0;
         if(effect.dynamicArmy){const raw=Number(effect.dynamicArmy.base)+Math.min(200,(Number(baseline.army)||0)*Number(effect.dynamicArmy.rate||0));army+=improvePositive(Math.round(raw),state,'military');}
-        if(army){next.army=Math.max(0,(Number(next.army)||0)+army);details.push(`軍力${army>0?'+':''}${army}`);}
-        if(effect.populationShare&&instance.affectedPopulationWan){const amount=roundPopulation(instance.affectedPopulationWan*effect.populationShare);next.population=roundPopulation((Number(next.population)||0)+amount);details.push(`人口+${formatPopulation(amount)}`);}
+        if(army){next.army=Math.max(0,(Number(next.army)||0)+army);details.push(`軍力${army>0?'+':''}${army}千`);}
+        if(effect.populationShare&&instance.affectedPopulationWan){const amount=roundPopulation(instance.affectedPopulationWan*effect.populationShare);next.population=roundPopulation((Number(next.population)||0)+amount);details.push(`人口+${formatPopulation(amount)}萬`);}
         const centralIds=new Set(Object.values(next.centralOfficials||{}).filter(Boolean).map(String));
         const updateMinisters=mapper=>{next.ministers=(next.ministers||[]).map(mapper);};
         if(effect.loyaltyAll){const appointed=courtAppointedMinisterIds(next);updateMinisters(m=>appointed.has(String(m.id))?{...m,loyalty:Math.max(0,Math.min(100,(Number(m.loyalty)||0)+effect.loyaltyAll))}:m);}
@@ -285,7 +287,7 @@
         if(effect.corruption){const year=Number(next.dynastyYear||next.year)||1,used=Number(next.corruptionReductionYear)===year?(Number(next.corruptionReductionThisYear)||0):0;const requested=-effect.corruption;if(effect.weiZheng&&hasCentralSpecial(next,'wei_zheng'))next.stability=(Number(next.stability)||0)+2;const reduction=Math.min(requested,Math.max(0,.03-used),Math.max(0,normalizeCorruptionRate(next.corruptionRate,next)-Math.max(MIN_CORRUPTION_RATE,challengeValue(next,'corruptionFloor')/100)));next.corruptionRate=normalizeCorruptionRate(normalizeCorruptionRate(next.corruptionRate,next)-reduction,next);next.corruptionReductionYear=year;next.corruptionReductionThisYear=used+reduction;}
         let completedTechnologyId=null;
         if(effect.tech){const tech=courtTechnologyTarget(next,effect.techGroup,instance.techId);if(tech){const before=technologyProgressOf(next,tech.id),progress=Math.min(100,before+
-          Math.round(effect.tech*(1+scaledSpecialConsortPercent(next,'ban_zhao',30)/100))),gain=progress-before;next.techProgress={...(next.techProgress||{}),[tech.id]:progress};if(progress>=100){next.unlockedTechs=[...new Set([...(next.unlockedTechs||[]),tech.id])];completedTechnologyId=tech.id;}details.push(`${tech.name}進度+${gain}%`);}}
+          Math.round(effect.tech*(1+scaledSpecialConsortPercent(next,'ban_zhao',30)/100))),gain=progress-before;next.techProgress={...(next.techProgress||{}),[tech.id]:progress};if(progress>=100){next.unlockedTechs=[...new Set([...(next.unlockedTechs||[]),tech.id])];completedTechnologyId=tech.id;next=claimImperialTechnologyReward(next,tech.id);}details.push(`${tech.name}進度+${gain}%`);}}
         let recruits=[];
         if(effect.recruit){const minister=courtRecruit(next,effect.recruit);next.ministers=[...(next.ministers||[]),minister];recruits=[minister];details.push(`${minister.name}入朝候任`);}
         let itemId=null;
@@ -318,7 +320,12 @@
           ...(effect?.dynamicCost?{dynamicCost:null}:{})}:effect;
         const applied=courtApplyEffect(working,normalizedEffect||{},instance,event);
         const pools={...annual.pools,[pending.category]:annual.pools[pending.category].map(item=>item.instanceId===instance.instanceId?{...item,status:'resolved',resolution:{optionIndex,success,chance,resolvedAt:Date.now()}}:item)};
-        const next={...applied.state,courtAnnual:{...annual,pools,pendingEvent:null}};
+        const courtItemPools={F03:'MINISTER',F07:'MINISTER',P03:'HEALTH',P04:'HEALTH',
+          O04:'MINISTER',O06:'MINISTER',T01:'MINISTER',P10:'CULTIVATION',
+          T05:'CULTIVATION',T06:'CULTIVATION',M05:'MARTIAL',M09:'MARTIAL',T07:'MARTIAL'};
+        const itemPool=success&&optionIndex===0?courtItemPools[pending.eventId]:null;
+        const rewarded=itemPool?maybeGrantInventoryItem(applied.state,itemPool,`上朝・${event.title}`,.10):applied.state;
+        const next={...rewarded,courtAnnual:{...annual,pools,pendingEvent:null}};
         return {state:next,event,success,chance,detail:`${option.label}：${applied.detail}`,recruits:applied.recruits,completedTechnologyId:applied.completedTechnologyId};
       };
       const abandonPendingCourtEvent=state=>{
@@ -388,7 +395,7 @@
       const prepareAnnualBorderRaid=(state,year,random=Math.random)=>{
         if(Number(state.lastBorderRaidYear)===year||(state.pendingBattleLines||[]).length)return {state,affair:null,crisis:null};
         const diplomacy=normalizeEnemyDiplomacy(state.enemyDiplomacy);
-        const eligible=ENEMIES.filter((enemy,index)=>!warEnemyDefeated(state,enemy,index)&&diplomacy[enemy.id].relation<40);
+        const eligible=FOREIGN_NATIONS.filter(enemy=>!foreignNationIsSubject(state,enemy.id)&&diplomacy[enemy.id].relation<40);
         const marked={...state,lastBorderRaidYear:year};
         if(!eligible.length)return {state:marked,affair:null,crisis:null};
         const weights=eligible.map(enemy=>1+(39-diplomacy[enemy.id].relation)/20),total=weights.reduce((sum,weight)=>sum+weight,0);
@@ -429,7 +436,7 @@
         const existing=new Set(active.map(item=>item.type)),available=COURT_DISASTERS.filter(item=>!existing.has(item.id));if(!available.length)return {state,disaster:null};
         const def=courtWeightedPick(available,random),severity=courtDisasterSeverity(random),ratio=severity[2]+random()*(severity[3]-severity[2]);
         const affectedPopulationWan=roundPopulation((Number(state.population)||0)*ratio),lossMultipliers=courtDisasterLossMultipliers(state,def.id),populationLoss=roundPopulation(affectedPopulationWan*def.initialPopulationRate*lossMultipliers.population);
-        const initialStability=Math.round(def.initialStability*lossMultipliers.stability);
+        const initialStability=-nationalDisasterMorale(state,Math.abs(Math.round(def.initialStability*lossMultipliers.stability)));
         const disaster={id:`crisis_${year}_${def.id}_${Math.floor(random()*1e9)}`,type:def.id,startYear:year,severity:severity[0],severityMultiplier:severity[1],affectedPopulationWan,progress:0,initialLossApplied:true,lastSettledYear:year-1,totalSpent:0,lastInstallmentYear:null};
         return {state:{...state,population:roundPopulation(Math.max(0,Number(state.population)-populationLoss)),stability:Math.max(0,Number(state.stability)+initialStability),activeDisasters:[...active,disaster],lastDisasterYear:year},disaster};
       };
@@ -449,7 +456,7 @@
           if(Number(item.lastSettledYear)>=settlementYear)return item;
           const def=COURT_DISASTER_MAP[item.type],remaining=1-Number(item.progress||0),lossMultipliers=courtDisasterLossMultipliers(state,item.type);
           const popLoss=roundPopulation(Number(item.affectedPopulationWan)*def.annualPopulationRate*remaining*lossMultipliers.population);
-          const stabilityLoss=Math.round(Math.abs(def.annualStability)*Number(item.severityMultiplier||1)*remaining*lossMultipliers.stability);
+          const stabilityLoss=nationalDisasterMorale(state,Math.round(Math.abs(def.annualStability)*Number(item.severityMultiplier||1)*remaining*lossMultipliers.stability));
           const acceptedPop=Math.min(popLoss,Math.max(0,capPopulation-totalPopulationLoss)),acceptedStability=Math.min(stabilityLoss,Math.max(0,15-totalStabilityLoss));
           totalPopulationLoss+=acceptedPop;totalStabilityLoss+=acceptedStability;return {...item,lastSettledYear:settlementYear};
         });
@@ -468,27 +475,17 @@
         if(!['check','direct','installment'].includes(mode))return {state,error:'治理方式無效'};
         const year=Number(state.dynastyYear)||1;
         if(mode==='installment'&&Number(disaster.lastInstallmentYear)===year)return {state,error:'本年已為此災害分期治理'};
-        const cost=mode==='installment'?courtDisasterInstallmentCost(disaster):courtDisasterCost(disaster,mode);
+        const cost=nationalDisasterCost(state,mode==='installment'?courtDisasterInstallmentCost(disaster):courtDisasterCost(disaster,mode));
         if(Number(state.energy)<energyCost)return {state,error:`體力不足，需要${energyCost}點`};if(Number(state.treasury)<cost)return {state,error:`國庫不足，需要${cost}兩`};
         const chance=courtDisasterChance(state,def),success=mode!=='check'||random()*100<chance;
         const newProgress=mode==='direct'||(mode==='check'&&success)?1:Math.min(1,Number(disaster.progress||0)+.25),reward=mode==='check'?def.checkReward:def.directReward;
         const completed=newProgress>=1,active=normalizeActiveDisasters(state.activeDisasters).map(item=>item.id===disasterId?{...item,progress:newProgress,totalSpent:Number(item.totalSpent||0)+cost,...(mode==='installment'?{lastInstallmentYear:year}:{}),lastAttempt:{mode,success,chance,at:Date.now()}}:item).filter(item=>item.progress<1);
         const next={...state,energy:Math.max(0,Number(state.energy)-energyCost),treasury:Math.max(0,Number(state.treasury)-cost),stability:Math.max(0,Number(state.stability)+(completed?reward:0)),activeDisasters:active};
-        return {state:next,success,completed,cost,chance,detail:completed?`${def.title}已完成治理，民心+${reward}。`:mode==='installment'?`分期治理支付${cost}兩，進度提升至${Math.round(newProgress*100)}%。`:`治理尚未完成，進度提升至${Math.round(newProgress*100)}%。`};
+        return {state:next,success,completed,cost,chance,detail:completed?`${def.title}已完成治理，民心+${reward}點。`:mode==='installment'?`分期治理支付${cost}兩，進度提升至${Math.round(newProgress*100)}%。`:`治理尚未完成，進度提升至${Math.round(newProgress*100)}%。`};
       };
       const normalizeCourtSystemState=state=>{
         let next={...state,activeDisasters:normalizeActiveDisasters(state.activeDisasters),activeBorderCrises:normalizeActiveBorderCrises(state.activeBorderCrises)};
-        // v1.5.x 待裁定天災尚未扣除損失；載入時轉為新危機並只套用一次初始影響。
-        const legacyMap={flood:'E01',drought:'E02',locust:'E03',earthquake:'E05',epidemic:'E04'};
-        const legacy=(next.pendingAnnualAffairs||[]).filter(item=>item.kind==='disaster');
-        legacy.forEach((item,index)=>{
-          const type=legacyMap[item.disasterId]||'E01',def=COURT_DISASTER_MAP[type];
-          if(next.activeDisasters.length>=3||next.activeDisasters.some(active=>active.type===type))return;
-          const affectedPopulationWan=roundPopulation((Number(next.population)||0)*.01),lossMultipliers=courtDisasterLossMultipliers(next,type);
-          next.population=roundPopulation(Math.max(0,Number(next.population)-affectedPopulationWan*def.initialPopulationRate*lossMultipliers.population));
-          next.stability=Math.max(0,Number(next.stability)+Math.round(def.initialStability*lossMultipliers.stability));
-          next.activeDisasters.push({id:`legacy_crisis_${item.year}_${type}_${index}`,type,startYear:Number(item.year)||Number(next.dynastyYear)||1,severity:'中度',severityMultiplier:1,affectedPopulationWan,progress:0,initialLossApplied:true,lastSettledYear:(Number(item.year)||Number(next.dynastyYear)||1)-1,totalSpent:0});
-        });
+        // 已停止將 v1.5.x 待裁定天災轉為新危機；讀取時略過退休事件。
         next.pendingAnnualAffairs=(next.pendingAnnualAffairs||[]).filter(item=>item.kind!=='disaster');
         next.courtAnnual=normalizeCourtAnnual(next.courtAnnual,next,0);
         return next;

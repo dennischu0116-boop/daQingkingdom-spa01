@@ -73,7 +73,9 @@
         .throne-vacancy-item { align-self:start; }
         .throne-summary-actions button { display:inline-flex; min-height:40px; align-items:center; }
         .throne-annual-summary-button { position:relative; z-index:1; min-height:40px; align-items:center; justify-content:center; }
-        .throne-notice-icon { display:inline-flex; width:44px; height:44px; align-items:center; justify-content:center; border:1px solid #f59e0b; border-radius:999px; background:#fffbeb; color:#92400e; box-shadow:0 2px 6px rgba(120,53,15,.18); font-size:1.25rem; line-height:1; }
+        .throne-notice-icon { position:relative; display:inline-flex; width:44px; height:44px; align-items:center; justify-content:center; border:1px solid #f59e0b; border-radius:999px; background:#fffbeb; color:#92400e; box-shadow:0 2px 6px rgba(120,53,15,.18); font-size:1.25rem; line-height:1; }
+        .throne-notice-icon[aria-expanded="true"] { background:#fef3c7; border-color:#92400e; }
+        .throne-notice-count { position:absolute; top:-6px; right:-8px; min-width:20px; height:20px; padding:0 4px; display:flex; align-items:center; justify-content:center; border-radius:999px; background:#991b1b; color:white; font-size:11px; font-weight:700; }
         .throne-notice-icon:hover { background:#fef3c7; }
         .throne-notice-icon:focus-visible { outline:3px solid rgba(245,158,11,.45); outline-offset:2px; }
         .throne-column { min-width:0; display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid #e7d8bd; border-radius:12px; background:rgba(255,251,235,.42); }
@@ -83,17 +85,37 @@
         .throne-column button { min-width:0; white-space:normal; overflow-wrap:anywhere; line-height:1.45; }
         .throne-column button span { min-width:0; }
         .throne-column .compact-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+        .throne-column-actions > button,.throne-column-actions > .compact-actions { width:100%; }
+        .throne-column-actions > button { min-height:44px; }
         .screen-page-return { position:sticky; top:8px; z-index:35; display:flex; align-items:center; width:max-content; max-width:100%; padding:8px 12px; border:1px solid rgba(120,113,108,.3); border-radius:8px; background:rgba(255,255,255,.94); box-shadow:0 2px 8px rgba(0,0,0,.12); backdrop-filter:blur(6px); }
         .screen-modal-header { position:sticky; top:0; z-index:45; background-color:inherit; }
+        @keyframes imperial-legendary-reveal {
+          0% { opacity:0; transform:translateY(18px) scale(.82); filter:brightness(1.8); }
+          35% { opacity:1; transform:translateY(0) scale(1.12); filter:brightness(1.35); }
+          65% { transform:scale(.98); filter:brightness(1.08); }
+          100% { transform:scale(1); filter:brightness(1); }
+        }
+        .imperial-legendary-reveal { animation:imperial-legendary-reveal 1.5s ease-out both; }
+        @media (prefers-reduced-motion: reduce) { .imperial-legendary-reveal { animation:none; } }
         .screen-icon-close { position:sticky; top:8px; z-index:50; float:right; display:flex; padding:6px; border-radius:999px; background:rgba(255,255,255,.94); box-shadow:0 2px 8px rgba(0,0,0,.14); }
         .screen-bottom-return { position:sticky; bottom:8px; z-index:35; }
-        .screen-fixed-actions { position:fixed; left:50%; bottom:0; transform:translateX(-50%); width:min(calc(100% - 1rem),72rem); max-height:min(34dvh,230px); overflow-y:auto; z-index:90; padding:10px 14px; background:rgba(255,255,255,.98); border:2px solid rgba(51,65,85,.55); border-bottom:0; border-radius:12px 12px 0 0; box-shadow:0 -4px 14px rgba(0,0,0,.18); backdrop-filter:blur(8px); }
-        .screen-fixed-actions-space { padding-bottom:calc(min(34dvh,230px) + 1rem); }
+        .screen-docked-actions { flex:0 0 auto; max-height:min(34dvh,230px); overflow-y:auto; z-index:30; padding-block:8px 10px; border-top:1px solid rgba(99,102,241,.3); background:rgba(255,255,255,.96); }
+        .screen-docked-actions.is-officer-fixed {
+          position:fixed; bottom:max(8px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+          width:calc(100vw - 56px); box-sizing:border-box; z-index:50;
+        }
+        @media(min-width:768px) {
+          .screen-docked-actions.is-officer-fixed { width:min(calc(100vw - 72px),calc(90rem - 72px)); }
+        }
+        .officer-batch-actions { padding:8px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; }
+        .officer-batch-actions > button { min-height:44px; }
         .game-content-shell,.game-main-surface { min-height:0; }
         .game-topbar-primary,.game-topbar-vitals { min-width:0; }
         @media(min-width:768px) and (max-width:1279px) {
           .throne-columns { grid-template-columns:repeat(2,minmax(0,1fr)); }
-          .throne-column-actions { grid-column:1 / -1; }
+          .throne-column-actions { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-content:start; }
+          .throne-column-actions > .compact-actions { display:contents; }
+          .throne-column-actions > .throne-log-panel { grid-column:1 / -1; }
         }
         @media(min-width:1280px) {
           .game-app-shell { height:100dvh; min-height:0; overflow:hidden; }
@@ -210,14 +232,43 @@
         .beta-headshot-civil { border-color:#7d94ad; }
         .beta-headshot-military { border-color:#b67a36; }
         .beta-headshot-consort,.beta-headshot-special { border-color:#c58b9d; background-color:#321623; }
-        .minister-list-headshot { width:88px; height:88px; border-radius:8px; }
+        .minister-list-portrait-frame,.consort-list-portrait-frame {
+          display:inline-grid; place-items:center; width:88px; height:88px; overflow:hidden; border:2px solid #bb8b38;
+          border-radius:9px; background:#f7f0e5; box-shadow:0 3px 9px rgba(15,23,42,.28);
+        }
+        .minister-list-portrait-frame { border-color:#7d94ad; }
+        .minister-list-portrait-frame.is-military { border-color:#b67a36; }
+        .minister-list-portrait-frame.is-special { border-color:#bb8b38; }
+        .consort-list-portrait-frame { border-color:#c58b9d; padding:0; cursor:pointer; }
+        .consort-list-portrait-frame:focus-visible { outline:3px solid #be185d; outline-offset:2px; }
+        .minister-list-headshot,.consort-list-headshot {
+          display:block; width:100%; height:100%; border:0; border-radius:0; padding:0; box-shadow:none;
+          transform:scale(1.06); transform-origin:center top;
+        }
+        .consort-list-portrait-frame .beta-headshot-special { transform:scale(1.14); }
+        /* 人物縮圖取景：官員保留頭肩比例，只平移；指定妃嬪改為上半身構圖。 */
+        .minister-list-headshot[data-portrait-id="military_middle_007"] { transform:translateX(24%) scale(1.06); }
+        .minister-list-headshot[data-portrait-id="military_senior_002"] { transform:translateX(8%) scale(1.06); }
+        .minister-list-headshot[data-portrait-id="special_talent_lu_bu"] { transform:translateX(-13.5%) scale(1.06); }
+        .consort-list-headshot:is(
+          [data-portrait-id="special_ban_zhao"],
+          [data-portrait-id="special_cai_wenji"],
+          [data-portrait-id="special_chen_yuanyuan"],
+          [data-portrait-id="special_da_qiao"],
+          [data-portrait-id="special_hua_mulan"],
+          [data-portrait-id="special_li_qingzhao"],
+          [data-portrait-id="special_li_shishi"],
+          [data-portrait-id="special_lu_zhi"],
+          [data-portrait-id="special_sun_shangxiang"],
+          [data-portrait-id="special_wu_zetian"],
+          [data-portrait-id="special_xiao_qiao"]
+        ) { transform:scale(1.65); transform-origin:center top; }
         .consort-list-card {
           background:linear-gradient(115deg,rgba(255,255,255,.98),rgba(253,242,248,.92)); border-color:#f2c7d5;
           box-shadow:0 5px 15px rgba(91,33,55,.08),inset 4px 0 0 rgba(190,24,93,.26);
         }
         .consort-list-card.is-cold-palace { background:linear-gradient(115deg,#f5f5f4,#e7e5e4); box-shadow:inset 4px 0 0 #78716c; }
         .consort-list-profile { display:flex; align-items:flex-start; gap:14px; }
-        .consort-list-headshot { width:88px; height:88px; border-radius:9px; }
         .recruit-card-headshot {
           width:112px; height:112px; margin-top:2px; margin-bottom:4px; border-radius:8px;
           box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),0 5px 13px rgba(30,20,12,.33);
@@ -369,7 +420,7 @@
           .recruit-flip-card { max-width:190px; }
         }
         @media(max-width:720px) {
-          .minister-list-headshot { width:80px; height:80px; }
+          .minister-list-portrait-frame { width:80px; height:80px; }
           .minister-detail-shell { width:96vw; max-height:94dvh; }
           .minister-detail-header { padding:11px 12px; }
           .minister-detail-body { display:block; }
@@ -398,7 +449,53 @@
           .event-consort-portrait { height:300px; }
           .event-consort-nameplate { margin:-64px 16px 16px; }
         }
+        .province-card { container-type:inline-size; }
+        .city-tier-figure { margin:0 0 12px; min-width:0; }
+        .city-tier-art { position:relative; width:100%; aspect-ratio:4/3; overflow:hidden; border:1px solid #d6e8d5; border-radius:10px; background:#fbf1e4; pointer-events:none; }
+        .city-tier-size-medium .city-tier-art { width:70%; margin-inline:auto; }
+        .city-tier-size-small .city-tier-art { width:45%; margin-inline:auto; }
+        .city-tier-summary,.city-tier-controls { min-width:0; }
+        .city-tier-controls { margin-top:10px; }
+        .city-tier-size-medium { display:grid; grid-template-areas:'summary' 'art' 'appointments' 'controls'; gap:10px; }
+        .city-tier-size-medium .city-tier-summary { grid-area:summary; }
+        .city-tier-size-medium .city-tier-art { grid-area:art; }
+        .city-tier-size-medium .city-tier-appointments { grid-area:appointments; min-width:0; }
+        .city-tier-size-medium .city-tier-controls { grid-area:controls; margin-top:0; }
+        .city-tier-size-medium .city-tier-caption { margin-top:0; }
+        .province-appointments--medium { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+        .province-appointments--medium > div { min-width:0; padding:8px; border:1px solid #d9ebe0; border-radius:7px; background:#f4faf6; }
+        .city-tier-size-none .city-tier-caption { margin-top:0; }
+        .province-build-button { min-height:44px; padding:8px 10px; line-height:1.35; text-align:center; }
+        .province-build-button svg { flex-shrink:0; }
+        @container (min-width:400px) {
+          .province-card--medium .city-tier-figure { grid-template-columns:minmax(0,42%) minmax(0,1fr); grid-template-areas:'summary summary' 'art appointments' 'controls controls'; gap:10px 12px; }
+          .province-card--medium .city-tier-art { width:100%; min-height:160px; margin:0; align-self:stretch; }
+          .province-card--medium .city-tier-appointments { align-self:stretch; }
+          .province-card--medium .province-appointments--medium { height:100%; grid-template-rows:repeat(2,minmax(0,1fr)); }
+          .province-card--medium .province-appointments--medium > div { display:flex; flex-direction:column; justify-content:center; }
+        }
+        @container (min-width:300px) {
+          .province-card--small .city-tier-figure { display:grid; grid-template-columns:110px minmax(0,1fr); grid-template-areas:'art summary' 'art controls'; gap:0 12px; align-items:start; }
+          .province-card--small .city-tier-art { grid-area:art; width:100%; margin:0; }
+          .province-card--small .city-tier-summary { grid-area:summary; }
+          .province-card--small .city-tier-controls { grid-area:controls; }
+          .province-card--small .city-tier-caption { margin-top:0; }
+        }
+        .city-tier-art img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
+        .city-tier-fallback { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:5px; color:#5b6b5c; font-size:12px; background:linear-gradient(135deg,#f6f0df,#e5eee3); }
+        .city-tier-fallback span:first-child { font-size:38px; }
+        .city-tier-caption { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 10px; margin-top:7px; color:#335c48; font-size:11px; }
+        .city-tier-progress { height:5px; margin-top:5px; border-radius:99px; overflow:hidden; background:#dce9dd; }
+        .city-tier-progress span { display:block; height:100%; border-radius:inherit; background:#b8822e; }
+        .city-tier-current-upgrade { animation:city-tier-reveal .95s ease-out both; }
+        .city-tier-previous { animation:city-tier-depart .95s ease-out both; }
+        .city-tier-upgrade { position:absolute; left:50%; top:48%; z-index:2; padding:8px 14px; border:1px solid #f9d979; border-radius:99px; background:rgba(59,33,17,.84); color:#fff2c3; font-size:14px; font-weight:700; white-space:nowrap; box-shadow:0 0 24px rgba(255,218,119,.85); animation:city-tier-banner 1s ease-out both; }
+        @keyframes city-tier-reveal { 0% { opacity:0; transform:scale(1.045); filter:brightness(1.35); } 55% { opacity:1; } 100% { opacity:1; transform:scale(1); filter:brightness(1); } }
+        @keyframes city-tier-depart { 0% { opacity:1; } 60%,100% { opacity:0; } }
+        @keyframes city-tier-banner { 0% { opacity:0; transform:translate(-50%,-15%) scale(.85); } 20%,70% { opacity:1; } 100% { opacity:0; transform:translate(-50%,-70%) scale(1.06); } }
         @media(prefers-reduced-motion:reduce) {
+          .city-tier-current-upgrade { animation:none; }
+          .city-tier-previous,.city-tier-upgrade { display:none; }
           .recruit-reveal-grid.is-flipping .recruit-flip-back { display:none; }
           .recruit-reveal-grid.is-flipping .recruit-flip-front { animation:none; }
           .consort-intimacy-heart { animation:none; }
@@ -436,7 +533,7 @@
         :root[data-palace-theme="dark"] #root .throne-column { background:#28211d; border-color:#57473c; }
         :root[data-palace-theme="dark"] #root .screen-page-return,
         :root[data-palace-theme="dark"] #root .screen-icon-close,
-        :root[data-palace-theme="dark"] #root .screen-fixed-actions { background:#342a24; border-color:#665044; }
+        :root[data-palace-theme="dark"] #root .screen-docked-actions { background:#342a24; border-color:#665044; }
         :root[data-palace-theme="dark"] #root .emperor-avatar-placeholder { background-color:#3b2d24; }
         :root[data-palace-theme="dark"] #root :is([class~="bg-white"],[class~="bg-stone-50"],[class~="bg-stone-100"],[class~="bg-gray-50"],[class~="bg-gray-100"],
           [class~="bg-slate-50"],[class~="bg-slate-100"],[class~="bg-[#fdfbf7]"],[class~="bg-[#fffdf5]"],[class~="bg-[#fff7df]"],

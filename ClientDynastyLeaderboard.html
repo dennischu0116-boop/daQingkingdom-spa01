@@ -1,0 +1,92 @@
+      // 王朝紀錄與單任皇帝的 statsHistory 分開保存，繼位後仍保留歷史峰值。
+      const DYNASTY_RANKING_VERSION=1;
+      const DYNASTY_ABILITY_SAFE_MAX=Math.floor(Number.MAX_SAFE_INTEGER/2);
+      const dynastyRankNumber=(value,max=Number.MAX_SAFE_INTEGER)=>Math.max(0,Math.min(max,Math.floor(Number(value)||0)));
+      const dynastyRankPeak=(old,value,details,now)=>{
+          const previous=old&&typeof old==='object'?old:null;
+          if(previous&&Number(previous.value)>=value)return previous;
+          return {value,at:now,...details};
+      };
+      const dynastyLeaderboardOf=state=>{
+          const old=state?.dynastyRanking?.version===DYNASTY_RANKING_VERSION?state.dynastyRanking:{};
+          const now=Date.now(),recordAt=state?.dynastyRanking?.version===DYNASTY_RANKING_VERSION?now:null;
+          const dynastyId=String(state?.dynastyId||`dynasty_${state?.gameId||''}`);
+          const emperor={gameId:state?.gameId||'',name:state?.playerName||'無名氏',year:dynastyRankNumber(state?.dynastyYear||state?.year,1000000)};
+          const minister=[...(state?.ministers||[]),...(state?.retiredMinisters||[])].filter(person=>!isRoyalChildMinister(person)).reduce((best,person)=>{
+              const civil=dynastyRankNumber(person.civil,DYNASTY_ABILITY_SAFE_MAX),military=dynastyRankNumber(person.military,DYNASTY_ABILITY_SAFE_MAX);
+              return civil+military>best.value?{value:civil+military,name:person.name||'無',civil,military,
+                  emperorName:(state?.ministers||[]).includes(person)?emperor.name:'',
+                  at:(state?.ministers||[]).includes(person)?recordAt:null}:best;
+          },{value:0});
+          const emperorIds=new Set([state?.currentEmperorId,...(state?.emperorHistory||[]).map(item=>item.emperorId)].filter(Boolean).map(String));
+          const peopleById=new Map((state?.royalFamily||[]).map(person=>[String(person.id),person]));
+          const eligibleFamily=(state?.royalFamily||[]).filter(person=>person.fatherId&&emperorIds.has(String(person.fatherId)));
+          const child=[...(state?.childrenList||[]).map(person=>({...person,rankOwner:emperor.name})),
+              ...eligibleFamily.map(person=>({...person,rankOwner:peopleById.get(String(person.fatherId))?.name||'',rankAt:null}))].reduce((best,person)=>{
+              const civil=dynastyRankNumber(person.civil,DYNASTY_ABILITY_SAFE_MAX),military=dynastyRankNumber(person.military,DYNASTY_ABILITY_SAFE_MAX);
+              return civil+military>best.value?{value:civil+military,name:person.name||'無',civil,military,
+                  emperorName:person.rankOwner,at:person.rankAt===null?null:recordAt}:best;
+          },{value:0});
+          const historyMinister=state?.statsHistory?.maxMinister,historyChild=state?.statsHistory?.maxChild;
+          const ministerCandidate=historyMinister&&Number(historyMinister.score)>minister.value
+              ?{value:dynastyRankNumber(historyMinister.score,Number.MAX_SAFE_INTEGER-1),name:historyMinister.name||'無',at:null}:minister;
+          const childCandidate=historyChild&&Number(historyChild.score)>child.value
+              ?{value:dynastyRankNumber(historyChild.score,Number.MAX_SAFE_INTEGER-1),name:historyChild.name||'無',at:null}:child;
+          const countries=EXPEDITION_COUNTRIES.filter(country=>state?.expedition?.A?.countries?.[country.id]?.completionClaimed).map(country=>country.id);
+          const stages=EXPEDITION_COUNTRIES.flatMap(country=>Array.from({length:Math.min(country.stageCount,dynastyRankNumber(state?.expedition?.A?.countries?.[country.id]?.cleared,country.stageCount))},(_,index)=>`${country.id}:${index+1}`));
+          const previousForeign=old.foreign||{};
+          const combinedCountries=[...new Set([...(previousForeign.countries||[]),...countries])];
+          const combinedStages=[...new Set([...(previousForeign.stages||[]),...stages])];
+          const foreignChanged=combinedCountries.length!==Number(previousForeign.countries?.length||0)||combinedStages.length!==Number(previousForeign.stages?.length||0);
+          const warMerit=state?.expedition?.warMerit||{};
+          const merit={A:Math.max(dynastyRankNumber(old.merit?.A),dynastyRankNumber(warMerit.A)),
+              B:Math.max(dynastyRankNumber(old.merit?.B),dynastyRankNumber(warMerit.B)),
+              C:Math.max(dynastyRankNumber(old.merit?.C),dynastyRankNumber(warMerit.C))};
+          merit.total=merit.A+merit.B+merit.C;
+          merit.at=merit.total>Number(old.merit?.total||0)?recordAt:old.merit?.at||null;
+          const firstYears=dynastyRankNumber(state?.unificationDynastyYear,1000000);
+          const firstUnification=old.firstUnification||
+              (firstYears&&state?.unificationGameId&&!state?.unificationAttributionUnknown?{
+                  value:firstYears,emperorGameId:state.unificationGameId,
+                  emperorName:state.unificationGameId===state.gameId?state.playerName:
+                      (state.emperorHistory||[]).find(item=>item.gameId===state.unificationGameId)?.name||'',
+                  at:state.unificationGameId===state.gameId?recordAt:null}:null);
+          const challengeOld=old.challenge||{};
+          const challenge=state?.gameMode==='challenge'?{
+              progress:Math.max(dynastyRankNumber(challengeOld.progress),
+                  Number(state.campaignVersion)===CAMPAIGN_RULES_VERSION?campaignCompletedStageCount(state):(state.conqueredEnemies||[]).length),
+              totalStages:Number(state.campaignVersion)===CAMPAIGN_RULES_VERSION?25:10,
+              population:Math.max(dynastyRankNumber(challengeOld.population),dynastyRankNumber(state.population)),
+              army:Math.max(dynastyRankNumber(challengeOld.army),dynastyRankNumber(state.army)),
+              stability:Math.max(dynastyRankNumber(challengeOld.stability,100),dynastyRankNumber(state.stability,100)),
+              tech:Math.max(dynastyRankNumber(challengeOld.tech,100),(state.unlockedTechs||[]).length)
+          }:{};
+          const acquisitions=state?.itemAcquireStats||{},uses=state?.itemUseStats||{};
+          const previousItems=old.itemStats||{};
+          const itemStats={ruleVersion:2,
+              acquired:Math.max(dynastyRankNumber(previousItems.acquired),Object.values(acquisitions).reduce((sum,value)=>sum+dynastyRankNumber(value),0)),
+              used:Math.max(dynastyRankNumber(previousItems.used),Object.values(uses).reduce((sum,value)=>sum+dynastyRankNumber(value),0)),
+              legendary:Math.max(dynastyRankNumber(previousItems.legendary),Object.entries(acquisitions).reduce((sum,[id,value])=>
+                  sum+(IMPERIAL_ITEM_MAP[id]?.rarity==='legendary'?dynastyRankNumber(value):0),0)),
+              foreignTribute:Math.max(dynastyRankNumber(previousItems.foreignTribute),dynastyRankNumber(state?.itemForeignTributeCount)),
+              permanentAbility:Object.fromEntries(['civil','military','aptitude','fertility'].map(stat=>[stat,
+                  Math.max(dynastyRankNumber(previousItems.permanentAbility?.[stat]),
+                      dynastyRankNumber(state?.itemPermanentAbilityGains?.[stat]))]))};
+          return {version:DYNASTY_RANKING_VERSION,dynastyId,mode:state?.gameMode==='challenge'?'challenge':'standard',
+              dynastyName:old.dynastyName||state?.dynastyName||`${(state?.emperorHistory||[])[0]?.eraName||state?.eraName||'大清'}王朝`,
+              emperorNames:[...new Set([...(old.emperorNames||[]),...(state.emperorHistory||[]).map(item=>item.name).filter(Boolean),emperor.name])],
+              emperorName:emperor.name,eraName:state?.eraName||'',gameId:emperor.gameId,
+              dynastyYears:Math.max(dynastyRankNumber(old.dynastyYears,1000000),emperor.year),
+              challengeConfig:state?.gameMode==='challenge'?normalizeChallengeConfig(state.challengeConfig):{},
+              challengePoints:state?.gameMode==='challenge'?calculateChallengePoints(state.challengeConfig):0,
+              firstUnification,
+              treasury:dynastyRankPeak(old.treasury,Math.max(dynastyRankNumber(state?.treasury),dynastyRankNumber(state?.statsHistory?.maxTreasury)),
+                  {emperorName:emperor.name,year:emperor.year,at:dynastyRankNumber(state?.statsHistory?.maxTreasury)>dynastyRankNumber(state?.treasury)?null:recordAt},recordAt),
+              minister:dynastyRankPeak(old.minister,ministerCandidate.value,{name:ministerCandidate.name,civil:ministerCandidate.civil??null,military:ministerCandidate.military??null,emperorName:ministerCandidate.emperorName||'',year:emperor.year,at:ministerCandidate.at===null?null:recordAt},recordAt),
+              child:dynastyRankPeak(old.child,childCandidate.value,{name:childCandidate.name,civil:childCandidate.civil??null,military:childCandidate.military??null,emperorName:childCandidate.emperorName||'',year:emperor.year,at:childCandidate.at===null?null:recordAt},recordAt),
+              reign:dynastyRankPeak(old.reign,dynastyRankNumber(state?.year,1000000),{emperorName:emperor.name,gameId:emperor.gameId},recordAt),
+              foreign:{countries:combinedCountries,stages:combinedStages,at:foreignChanged?recordAt:previousForeign.at||null},
+              endless:dynastyRankPeak(old.endless,dynastyRankNumber(state?.expedition?.B?.highestCleared),{},recordAt),
+              merit,challenge,itemStats,source:recordAt?'live-save':'recovered-save',
+              ...emperorLeaderboardAvatarPayload(state)};
+      };

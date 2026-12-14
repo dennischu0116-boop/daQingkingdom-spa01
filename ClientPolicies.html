@@ -1,0 +1,91 @@
+      // 國策只保存代碼與一次性土地紀錄；事件效果一律由目前規則重新計算。
+      const NATIONAL_POLICY_CATEGORIES=[
+        {id:'land',label:'土地發展',icon:'🏞️'},
+        {id:'army',label:'軍隊',icon:'⚔️'},
+        {id:'morale',label:'民心',icon:'💗'},
+        {id:'tax',label:'稅收',icon:'💰'}
+      ];
+      const NATIONAL_POLICY_OPTIONS={
+        land:[
+          {id:'rapid_build',label:'加緊營建',gain:'建設發展 +2',cost:'建設銀兩 +25%'},
+          {id:'frugal_build',label:'節用修築',gain:'建設銀兩 -25%',cost:'建設發展 -1（最低 +1）'},
+          {id:'war_rebuild',label:'戰後整地',gain:'取得或首次收復省份，發展 +8',cost:'銀 150；該省首次上繳 -25%'}
+        ],
+        army:[
+          {id:'rapid_recruit',label:'急募擴軍',gain:'募兵軍力 +25%',cost:'募兵銀兩 +20%、民心 -2；人口按實得軍力消耗'},
+          {id:'border_rotation',label:'邊防輪駐',gain:'守城戰力 +10%',cost:'年度軍費 +10%'},
+          {id:'veteran_farms',label:'解甲歸田',gain:'每年首次遣散滿 10 千，指定省份發展 +3',cost:'另花銀 100、體力 2'}
+        ],
+        morale:[
+          {id:'benevolent_rule',label:'寬政養民',gain:'稅率不高於 3 成且民心低於 100，年結民心 +1',cost:'年度人口稅收 -10%'},
+          {id:'war_relief',label:'戰後撫恤',gain:'戰敗民心損失 -25%，每戰最多少扣 5',cost:'每場參戰支出 +15%；棄守無減免'},
+          {id:'disaster_relief',label:'賑災優先',gain:'天災民心損失 -40%',cost:'年度地方上繳 -5%'}
+        ],
+        tax:[
+          {id:'new_land_relief',label:'新地減賦',gain:'首次取得敵國土地，發展 +4',cost:'該省首次年度上繳免徵'},
+          {id:'border_market',label:'關市通商',gain:'發展達 60 的敵國舊地上繳 +10%',cost:'全國人口稅收 -5%'},
+          {id:'disaster_reserve',label:'備荒財政',gain:'付費治理天災的銀兩 -25%',cost:'年度地方上繳 -5%'}
+        ]
+      };
+      const createNationalPolicies=()=>({active:{land:'none',army:'none',morale:'none',tax:'none'},pending:{},changedYear:{},everSelected:{},recoveredIds:[],incomeRelief:{},disbandBonusYear:null});
+      const normalizeNationalPolicies=raw=>{
+        const source=raw&&typeof raw==='object'?raw:{},base=createNationalPolicies(),active={},pending={};
+        NATIONAL_POLICY_CATEGORIES.forEach(({id})=>{
+          const valid=new Set(['none',...NATIONAL_POLICY_OPTIONS[id].map(option=>option.id)]);
+          active[id]=valid.has(source.active?.[id])?source.active[id]:'none';
+          if(valid.has(source.pending?.[id]))pending[id]=source.pending[id];
+        });
+        const incomeRelief=Object.fromEntries(Object.entries(source.incomeRelief||{}).filter(([id,value])=>
+          id&&value&&Number.isFinite(Number(value.year))&&Number(value.rate)>=0&&Number(value.rate)<=1)
+          .map(([id,value])=>[id,{year:Math.max(1,Math.floor(Number(value.year))),rate:Number(value.rate)}]));
+        return {...base,active,pending,changedYear:{...(source.changedYear||{})},everSelected:{...(source.everSelected||{})},
+          recoveredIds:[...new Set((Array.isArray(source.recoveredIds)?source.recoveredIds:[]).map(String))],incomeRelief,
+          disbandBonusYear:Number.isFinite(Number(source.disbandBonusYear))?Number(source.disbandBonusYear):null};
+      };
+      const nationalPolicy=(state,category)=>normalizeNationalPolicies(state?.nationalPolicies).active[category]||'none';
+      const hasNationalPolicy=(state,category,id)=>nationalPolicy(state,category)===id;
+      const setNationalPolicy=(state,category,choice)=>{
+        if(!NATIONAL_POLICY_OPTIONS[category]||!['none',...NATIONAL_POLICY_OPTIONS[category].map(item=>item.id)].includes(choice))return state;
+        const policies=normalizeNationalPolicies(state.nationalPolicies),year=Number(state.dynastyYear||state.year)||1;
+        if(Number(policies.changedYear[category])===year)return state;
+        const first=!policies.everSelected[category];
+        return {...state,nationalPolicies:{...policies,
+          active:first?{...policies.active,[category]:choice}:policies.active,
+          pending:first?policies.pending:{...policies.pending,[category]:choice},
+          changedYear:{...policies.changedYear,[category]:year},everSelected:{...policies.everSelected,[category]:true}}};
+      };
+      const advanceNationalPolicies=(state,newYear)=>{
+        const policies=normalizeNationalPolicies(state.nationalPolicies);
+        const incomeRelief=Object.fromEntries(Object.entries(policies.incomeRelief).filter(([,value])=>Number(value.year)>newYear));
+        return {...state,nationalPolicies:{...policies,active:{...policies.active,...policies.pending},pending:{},incomeRelief}};
+      };
+      const nationalWarMorale=(state,amount,kind)=>{
+        if(kind!=='loss'||amount>=0||!hasNationalPolicy(state,'morale','war_relief'))return amount;
+        const loss=Math.abs(amount),saved=Math.min(5,Math.round(loss*.25));
+        return -Math.max(1,loss-saved);
+      };
+      const nationalBattleCost=(state,base)=>hasNationalPolicy(state,'morale','war_relief')?Math.ceil(base*1.15):base;
+      const nationalDisasterMorale=(state,loss)=>hasNationalPolicy(state,'morale','disaster_relief')?
+        Math.max(0,Math.round(Number(loss||0)*.6)):Math.max(0,Number(loss)||0);
+      const nationalDisasterCost=(state,cost)=>hasNationalPolicy(state,'tax','disaster_reserve')?Math.floor(cost*.75):cost;
+      const nationalTerritoryEffect=(state,{captured=[],recovered=[]}={})=>{
+        let next={...state},policies=normalizeNationalPolicies(state.nationalPolicies),provinces=[...(state.provinces||[])];
+        const year=Number(state.dynastyYear||state.year)||1;
+        const incomeRelief={...policies.incomeRelief},recoveredIds=new Set(policies.recoveredIds);
+        const changes=[];
+        const apply=(province,kind)=>{
+          if(!province)return;
+          const id=String(province.id);
+          if(kind==='recovered'&&recoveredIds.has(id))return;
+          if(kind==='recovered')recoveredIds.add(id);
+          let development=0,rate=0;
+          if(policies.active.land==='war_rebuild'&&next.treasury>=150){next.treasury-=150;development+=8;rate=.25;changes.push(`${province.name}戰後整地：銀-150、發展+8、首次上繳-25%`);}
+          if(kind==='captured'&&policies.active.tax==='new_land_relief'){development+=4;rate=1;changes.push(`${province.name}新地減賦：發展+4、首次上繳免徵`);}
+          if(rate>0)incomeRelief[id]={year:year+1,rate};
+          if(development)provinces=provinces.map(item=>String(item.id)===id?{...item,development:(Number(item.development)||0)+development}:item);
+        };
+        captured.forEach(province=>apply(province,'captured'));
+        recovered.forEach(province=>apply(province,'recovered'));
+        next={...next,provinces,nationalPolicies:{...policies,recoveredIds:[...recoveredIds],incomeRelief}};
+        return {state:next,changes};
+      };

@@ -165,7 +165,9 @@ function saveSummary(game) {
     consortCount: Array.isArray(game.consorts) ? game.consorts.length : 0,
     descendantCount: Array.isArray(game.childrenList) ? game.childrenList.length : 0,
     unified: Boolean(game.gameWon || game.unificationGameId),
-    campaignRulesVersion: Number(game.campaignVersion) === 1 ? 1 : 0
+    campaignRulesVersion: Number(game.campaignVersion) === 1 ? 1 : 0,
+    regionalWarVersion: safeNumber(game.regionalWarVersion, 10),
+    gameVersion: cleanText(game.appVersion || game.version, 20, 'v1.7.3')
   };
 }
 function publicSlot(data) {
@@ -471,6 +473,249 @@ async function getLeaderboardAvatar(gameId, mode = 'standard', rulesVersion = 1,
   const record = snapshot.data();
   return { ok: true, kind: record.avatarKind || '', value: record.avatarValue || '' };
 }
+
+const dynastyMetrics = ['UNITY', 'TREASURY', 'MINISTER', 'CHILD', 'REIGN', 'FOREIGN', 'ENDLESS', 'MERIT', 'CHALLENGE'];
+const dynastyPeak = (value, max = Number.MAX_SAFE_INTEGER) => {
+  const item = value && typeof value === 'object' ? value : {};
+  return {
+    ...item,
+    value: safeNumber(item.value, max),
+    at: safeNumber(item.at),
+    name: cleanText(item.name, 40),
+    emperorName: cleanText(item.emperorName, 40),
+    gameId: cleanText(item.gameId, 120),
+    emperorGameId: cleanText(item.emperorGameId, 120),
+    year: safeNumber(item.year, 1_000_000)
+  };
+};
+const newerPeak = (left, right) => {
+  if (Number(right?.value) > Number(left?.value)) return right;
+  if (Number(left?.value) > Number(right?.value)) return left;
+  if (Number(right?.at) && (!Number(left?.at) || Number(right.at) < Number(left.at))) return right;
+  return left;
+};
+function dynastyChallengeResult(record) {
+  if (record.mode !== 'challenge') return { score: 0, base: 0, multiplier: 1, at: 0 };
+  const raw = record.challenge || {};
+  const totalStages = Number(raw.totalStages) === 25 ? 25 : 10;
+  const progress = Math.min(totalStages, safeNumber(raw.progress, totalStages));
+  const treasury = safeNumber(record.treasury?.value, 1e15);
+  const progressScore = progress / totalStages * 100;
+  const survival = Math.min(record.dynastyYears, 10) * 2 + Math.min(Math.max(record.dynastyYears - 10, 0), 20);
+  const treasuryScore = treasury <= 1000 ? 0 : Math.min(15, Math.log(treasury / 1000) / Math.log(20) * 15);
+  const populationScore = Math.max(0, Math.min(15, (safeNumber(raw.population) - 3000) / 3000 * 15));
+  const armyScore = Math.max(0, Math.min(15, (safeNumber(raw.army) - 50) / 250 * 15));
+  const governanceScore = Math.max(0, (Math.min(100, safeNumber(raw.stability)) - 70) / 30 * 10) +
+    Math.min(17, safeNumber(raw.tech)) / 17 * 5;
+  const foreignScore = Math.min(100, (record.foreign?.countries || []).length * 10);
+  const base = Math.min(320, Math.round((progressScore + survival + treasuryScore + populationScore +
+    armyScore + governanceScore + (record.firstUnification?.value ? 20 : 0) + foreignScore) * 10) / 10);
+  const multiplier = 1 + safeNumber(record.challengePoints, 27) / 27;
+  return { score: Math.min(640, Math.round(base * multiplier)), base, multiplier, at: Date.now() };
+}
+function normalizeDynastyLeaderboard(input, uid) {
+  const raw = JSON.parse(JSON.stringify(input || {}));
+  const dynastyId = cleanText(raw.dynastyId, 120);
+  const gameId = cleanText(raw.gameId, 120);
+  if (!/^dynasty_[A-Za-z0-9_-]{3,112}$/.test(dynastyId) || !/^run_[A-Za-z0-9_-]{1,80}$/.test(gameId)) {
+    throw new Error('王朝或皇帝編號格式錯誤');
+  }
+  const mode = raw.mode === 'challenge' ? 'challenge' : 'standard';
+  const foreignCountries = [...new Set((Array.isArray(raw.foreign?.countries) ? raw.foreign.countries : [])
+    .map(value => cleanText(value, 60)).filter(Boolean))].slice(0, 30);
+  const foreignStages = [...new Set((Array.isArray(raw.foreign?.stages) ? raw.foreign.stages : [])
+    .map(value => cleanText(value, 90)).filter(Boolean))].slice(0, 400);
+  const merit = {
+    A: safeNumber(raw.merit?.A, 1e12),
+    B: safeNumber(raw.merit?.B, 1e12),
+    C: safeNumber(raw.merit?.C, 1e12),
+    legacyUnsplit: safeNumber(raw.merit?.legacyUnsplit, 1e12),
+    at: safeNumber(raw.merit?.at),
+    total: 0
+  };
+  merit.total = Math.max(merit.A + merit.B + merit.C, merit.legacyUnsplit);
+  const avatarKind = ['builtin', 'royal', 'custom'].includes(raw.avatarKind) ? raw.avatarKind : '';
+  const record = {
+    ...raw,
+    authorUid: uid,
+    version: 1,
+    dynastyId,
+    gameId,
+    mode,
+    dynastyName: cleanText(raw.dynastyName, 40, '大清帝國'),
+    emperorName: cleanText(raw.emperorName, 40, '無名氏'),
+    eraName: cleanText(raw.eraName, 30),
+    emperorNames: [...new Set((Array.isArray(raw.emperorNames) ? raw.emperorNames : [])
+      .map(value => cleanText(value, 40)).filter(Boolean))].slice(-100),
+    dynastyYears: safeNumber(raw.dynastyYears, 1_000_000),
+    challengePoints: mode === 'challenge' ? safeNumber(raw.challengePoints, 27) : 0,
+    firstUnification: raw.firstUnification ? dynastyPeak(raw.firstUnification, 1_000_000) : null,
+    treasury: dynastyPeak(raw.treasury, 1e15),
+    minister: dynastyPeak(raw.minister, Number.MAX_SAFE_INTEGER - 1),
+    child: dynastyPeak(raw.child, Number.MAX_SAFE_INTEGER - 1),
+    reign: dynastyPeak(raw.reign, 1_000_000),
+    endless: dynastyPeak(raw.endless, Number.MAX_SAFE_INTEGER - 2),
+    foreign: { countries: foreignCountries, stages: foreignStages, at: safeNumber(raw.foreign?.at) },
+    merit,
+    challenge: mode === 'challenge' ? {
+      totalStages: Number(raw.challenge?.totalStages) === 25 ? 25 : 10,
+      progress: safeNumber(raw.challenge?.progress, 25),
+      population: safeNumber(raw.challenge?.population, 1e12),
+      army: safeNumber(raw.challenge?.army, 1e12),
+      stability: safeNumber(raw.challenge?.stability, 100),
+      tech: safeNumber(raw.challenge?.tech, 17)
+    } : {},
+    avatarKind,
+    avatarValue: cleanText(raw.avatarValue, 18000),
+    snapshotAt: safeNumber(raw.snapshotAt),
+    updatedAt: Date.now()
+  };
+  record.challengeResult = dynastyChallengeResult(record);
+  return record;
+}
+function mergeDynastyLeaderboard(old, incoming) {
+  if (old.authorUid !== incoming.authorUid) throw new Error('這個王朝編號已由其他帳號使用');
+  if (old.mode !== incoming.mode) throw new Error('同一王朝的遊戲模式不一致');
+  const latest = incoming.dynastyYears > old.dynastyYears ||
+    (incoming.dynastyYears === old.dynastyYears && incoming.snapshotAt >= Number(old.snapshotAt || 0)) ? incoming : old;
+  const countries = [...new Set([...(old.foreign?.countries || []), ...(incoming.foreign?.countries || [])])];
+  const stages = [...new Set([...(old.foreign?.stages || []), ...(incoming.foreign?.stages || [])])];
+  const merit = {
+    A: Math.max(Number(old.merit?.A || 0), incoming.merit.A),
+    B: Math.max(Number(old.merit?.B || 0), incoming.merit.B),
+    C: Math.max(Number(old.merit?.C || 0), incoming.merit.C),
+    legacyUnsplit: Math.max(Number(old.merit?.legacyUnsplit || 0), incoming.merit.legacyUnsplit),
+    at: incoming.merit.total > Number(old.merit?.total || 0) ? incoming.merit.at : Number(old.merit?.at || 0),
+    total: 0
+  };
+  merit.total = Math.max(merit.A + merit.B + merit.C, merit.legacyUnsplit);
+  const firstCandidates = [old.firstUnification, incoming.firstUnification].filter(item => Number(item?.value) > 0);
+  const merged = {
+    ...latest,
+    authorUid: old.authorUid,
+    dynastyYears: Math.max(Number(old.dynastyYears || 0), incoming.dynastyYears),
+    emperorNames: [...new Set([...(old.emperorNames || []), ...(incoming.emperorNames || [])])].slice(-100),
+    firstUnification: firstCandidates.sort((a, b) => Number(a.value) - Number(b.value))[0] || null,
+    treasury: newerPeak(old.treasury, incoming.treasury),
+    minister: newerPeak(old.minister, incoming.minister),
+    child: newerPeak(old.child, incoming.child),
+    reign: newerPeak(old.reign, incoming.reign),
+    endless: newerPeak(old.endless, incoming.endless),
+    foreign: { countries, stages, at: stages.length > (old.foreign?.stages || []).length ? incoming.foreign.at : old.foreign?.at || 0 },
+    merit,
+    challenge: old.mode === 'challenge' ? {
+      totalStages: latest.challenge.totalStages,
+      progress: Math.max(Number(old.challenge?.progress || 0), incoming.challenge.progress),
+      population: Math.max(Number(old.challenge?.population || 0), incoming.challenge.population),
+      army: Math.max(Number(old.challenge?.army || 0), incoming.challenge.army),
+      stability: Math.max(Number(old.challenge?.stability || 0), incoming.challenge.stability),
+      tech: Math.max(Number(old.challenge?.tech || 0), incoming.challenge.tech)
+    } : {},
+    updatedAt: Date.now()
+  };
+  merged.challengeResult = dynastyChallengeResult(merged);
+  return merged;
+}
+async function submitDynastyLeaderboardScore(input) {
+  const user = await currentUser();
+  const incoming = normalizeDynastyLeaderboard(input, user.uid);
+  const target = doc(db, 'dynastyLeaderboards', incoming.dynastyId);
+  let updated = false;
+  await runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(target);
+    const record = snapshot.exists() ? mergeDynastyLeaderboard(snapshot.data(), incoming) : incoming;
+    updated = !snapshot.exists() || JSON.stringify(snapshot.data()) !== JSON.stringify(record);
+    transaction.set(target, record);
+  });
+  return { ok: true, updated };
+}
+function dynastyMetricValue(record, metric) {
+  if (metric === 'UNITY') return Number(record.firstUnification?.value || 0);
+  if (metric === 'TREASURY') return Number(record.treasury?.value || 0);
+  if (metric === 'MINISTER') return Number(record.minister?.value || 0);
+  if (metric === 'CHILD') return Number(record.child?.value || 0);
+  if (metric === 'REIGN') return Number(record.reign?.value || 0);
+  if (metric === 'FOREIGN') return Number(record.foreign?.countries?.length || 0);
+  if (metric === 'ENDLESS') return Number(record.endless?.value || 0);
+  if (metric === 'MERIT') return Number(record.merit?.total || 0);
+  return Number(record.challengeResult?.score || 0);
+}
+function dynastyMetricAt(record, metric) {
+  const source = { UNITY: record.firstUnification, TREASURY: record.treasury, MINISTER: record.minister,
+    CHILD: record.child, REIGN: record.reign, FOREIGN: record.foreign, ENDLESS: record.endless,
+    MERIT: record.merit, CHALLENGE: record.challengeResult }[metric];
+  return Number(source?.at || Number.MAX_SAFE_INTEGER);
+}
+function publicDynastyLeaderboard(record) {
+  const { authorUid, avatarValue, ...result } = record;
+  return { ...result, avatarValue: record.avatarKind === 'custom' ? '' : avatarValue,
+    hasCustomAvatar: record.avatarKind === 'custom' };
+}
+async function getDynastyLeaderboard(mode, metric, search, dynastyId) {
+  if (!configured) return { ok: true, data: [], mine: null, total: 0, updatedAt: 0 };
+  const selectedMode = mode === 'challenge' ? 'challenge' : 'standard';
+  const selectedMetric = dynastyMetrics.includes(metric) ? metric : 'UNITY';
+  if (selectedMetric === 'CHALLENGE' && selectedMode !== 'challenge') {
+    return { ok: false, error: '此榜僅限挑戰模式', data: [], mine: null };
+  }
+  const snapshot = await getDocs(collection(db, 'dynastyLeaderboards'));
+  const all = snapshot.docs.map(item => item.data()).filter(item => item.mode === selectedMode &&
+    (dynastyMetricValue(item, selectedMetric) > 0 || selectedMetric === 'FOREIGN' && item.foreign?.stages?.length));
+  all.sort((left, right) => {
+    const difference = dynastyMetricValue(left, selectedMetric) - dynastyMetricValue(right, selectedMetric);
+    if (difference) return selectedMetric === 'UNITY' ? difference : -difference;
+    if (selectedMetric === 'FOREIGN') {
+      const stages = Number(right.foreign?.stages?.length || 0) - Number(left.foreign?.stages?.length || 0);
+      if (stages) return stages;
+    }
+    return dynastyMetricAt(left, selectedMetric) - dynastyMetricAt(right, selectedMetric) ||
+      String(left.dynastyId).localeCompare(String(right.dynastyId));
+  });
+  const ranked = all.map((record, index) => ({ rank: index + 1, record: publicDynastyLeaderboard(record) }));
+  const needle = cleanText(search, 80).toLocaleLowerCase();
+  const matches = needle ? ranked.filter(item => [item.record.dynastyName, item.record.emperorName,
+    item.record.eraName, ...(item.record.emperorNames || [])].some(value =>
+    String(value || '').toLocaleLowerCase().includes(needle))).slice(0, 50) : ranked.slice(0, 20);
+  const mine = ranked.find(item => item.record.dynastyId === String(dynastyId || '')) || null;
+  const updatedAt = all.reduce((latest, item) => Math.max(latest, Number(item.updatedAt || 0)), 0);
+  return { ok: true, data: matches, mine, total: ranked.length, updatedAt };
+}
+async function getDynastyLeaderboardAvatar(dynastyId) {
+  const id = cleanText(dynastyId, 120);
+  const snapshot = await getDoc(doc(db, 'dynastyLeaderboards', id));
+  if (!snapshot.exists()) return { ok: false, error: '找不到王朝紀錄' };
+  const record = snapshot.data();
+  return { ok: true, kind: record.avatarKind || '', value: record.avatarValue || '' };
+}
+const expeditionDifficulty = points => points >= 17 ? '絕境' : points >= 10 ? '地獄' : points >= 5 ? '嚴苛' : '艱難';
+async function getExpeditionLeaderboard(gameMode, requestedRulesVersion, playerGameId, requestedDifficulty, metric) {
+  const mode = gameMode === 'challenge' ? 'challenge' : 'standard';
+  const version = Number(requestedRulesVersion);
+  if (version !== 2) return { ok: true, data: [], mine: null };
+  const difficulty = mode === 'standard' ? '一般' : String(requestedDifficulty || '艱難');
+  const snapshot = await getDocs(collection(db, 'dynastyLeaderboards'));
+  const meritRanking = metric === 'merit';
+  const records = snapshot.docs.map(item => item.data()).filter(item => item.mode === mode).map(item => ({
+    gameId: item.gameId,
+    dynastyId: item.dynastyId,
+    name: item.emperorName,
+    eraName: item.eraName,
+    gameMode: item.mode,
+    difficulty: item.mode === 'challenge' ? expeditionDifficulty(Number(item.challengePoints || 0)) : '一般',
+    rulesVersion: 2,
+    highestCleared: Number(item.endless?.value || 0),
+    merit: Number(item.merit?.B || 0),
+    totalMerit: Number(item.merit?.total || 0),
+    wins: Number(item.endless?.value || 0),
+    challengePoints: Number(item.challengePoints || 0),
+    timestamp: Number(item.updatedAt || 0)
+  })).filter(item => item.difficulty === difficulty && (meritRanking ? item.totalMerit > 0 : item.highestCleared > 0));
+  records.sort((left, right) => meritRanking ? right.totalMerit - left.totalMerit ||
+    right.highestCleared - left.highestCleared || left.timestamp - right.timestamp :
+    right.highestCleared - left.highestCleared || right.merit - left.merit || left.timestamp - right.timestamp);
+  const position = records.findIndex(item => item.gameId === String(playerGameId || ''));
+  return { ok: true, data: records.slice(0, 20), mine: position >= 0 ? { rank: position + 1, record: records[position] } : null };
+}
 async function importExistingLeaderboardScores(records) {
   let imported = 0;
   for (const record of (Array.isArray(records) ? records : []).slice(0, 200)) {
@@ -494,6 +739,10 @@ const api = {
   submitLeaderboardScore,
   getLeaderboard,
   getLeaderboardAvatar,
+  submitDynastyLeaderboardScore,
+  getDynastyLeaderboard,
+  getDynastyLeaderboardAvatar,
+  getExpeditionLeaderboard,
   importExistingLeaderboardScores,
   logoutCloudSession: async () => {
     if (!auth) return { ok: true };

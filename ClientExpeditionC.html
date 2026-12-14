@@ -1,0 +1,177 @@
+      // C2.0：所有事件及數值集中於此資料表，戰役中不會改動實際邦交。
+      const EXPEDITION_C_EVENTS=Object.freeze([
+          {id:'caravan',title:'邊地商隊',options:[{label:'購買行軍物資',effect:{silver:-250,food:20,merit:20}},{label:'借道護送商隊',effect:{food:-5,merit:60}}]},
+          {id:'weather',title:'天候驟變',options:[{label:'紮營待晴',effect:{food:-5,morale:10}},{label:'冒雨前行',effect:{food:-10,morale:-10,merit:30}}]},
+          {id:'surrender',title:'敵將請降',options:[{label:'允其退兵',effect:{morale:5,merit:80}},{label:'嚴查軍情',effect:{silver:-100,merit:100}}]},
+          {id:'ruined_fort',title:'廢棄軍寨',options:[{label:'修整營寨',effect:{silver:-150,morale:15,heal:5}},{label:'取走舊物',effect:{food:10,merit:20}}]},
+          {id:'tribe',title:'地方部落求援',options:[{label:'撥糧援助',effect:{food:-15,merit:150}},{label:'允其自行撤離',effect:{morale:-5,merit:20}}]},
+          {id:'epidemic',title:'軍中染疫',options:[{label:'購藥隔離',effect:{silver:-200,heal:8,morale:5}},{label:'縮減行軍',effect:{food:-10,morale:-10}}]},
+          {id:'blocked_supply',title:'糧道受阻',options:[{label:'繞路護糧',effect:{food:-5,silver:-100,merit:30}},{label:'分糧先行',effect:{food:-15,morale:-5}}]},
+          {id:'scout',title:'斥候情報',options:[{label:'重賞斥候',effect:{silver:-100,morale:10,merit:40}},{label:'依例記功',effect:{merit:20}}]},
+          {id:'homesick',title:'將士思鄉',options:[{label:'撫慰軍心',effect:{silver:-100,morale:15}},{label:'嚴整軍紀',effect:{morale:-10,merit:30}}]},
+          {id:'guide',title:'地方嚮導',options:[{label:'付銀聘請',effect:{silver:-150,food:10,merit:30}},{label:'自行探路',effect:{food:-10,merit:10}}]},
+          {id:'supplies',title:'遺留物資',options:[{label:'查驗後收用',effect:{food:20,morale:5}},{label:'留予附近村寨',effect:{merit:100,morale:5}}]},
+          {id:'dispute',title:'軍中爭議',options:[{label:'查明後處置',effect:{silver:-100,morale:10,merit:50}},{label:'命雙方和解',effect:{morale:5,merit:20}}]}
+      ]);
+      const expeditionCEventById=id=>EXPEDITION_C_EVENTS.find(event=>event.id===id)||null;
+      const expeditionCClamp=value=>Math.max(0,Math.min(100,Number.isFinite(Number(value))?Math.round(Number(value)):0));
+      const expeditionCRandom=seed=>{let value=(Number(seed)>>>0)||1;return ()=>{value=(Math.imul(value,1664525)+1013904223)>>>0;return value/4294967296;};};
+      const expeditionCWidths=size=>size==='small'?[2,1,1,1]:size==='medium'?[2,2,2,2,1,1]:[2,2,2,2,2,2,2,1];
+      const expeditionCGenerateMap=(size,seed)=>{
+          const settings=EXPEDITION_BALANCE.C[size];if(!settings)throw new Error('戰役規模無效');
+          const random=expeditionCRandom(seed),widths=expeditionCWidths(size),last=widths.length-1;
+          const supplyLayer=Math.max(1,Math.floor(last/3)),restLayer=Math.max(supplyLayer+1,Math.floor(last*2/3));
+          const nodes=[],edges={};
+          widths.forEach((width,layer)=>{
+              for(let index=0;index<width;index++){
+                  const id=`c_${layer}_${index}`;
+                  const roll=random(),kind=layer===last?'boss':layer===supplyLayer?'supply':layer===restLayer?'rest':roll<.52?'ordinary':roll<.73?'elite':'event';
+                  const country=EXPEDITION_COUNTRIES[Math.floor(random()*EXPEDITION_COUNTRIES.length)];
+                  const eventId=kind==='event'?EXPEDITION_C_EVENTS[Math.floor(random()*EXPEDITION_C_EVENTS.length)].id:null;
+                  const battle=EXPEDITION_BALANCE.C.battle[kind];
+                  const enemyPower=battle?Math.round(EXPEDITION_BALANCE.finalCampaignPower*settings.power*(1+layer*.12)*battle.power):0;
+                  nodes.push({id,layer,index,kind,countryId:country.id,eventId,enemyPower});
+                  edges[id]=layer===last?[]:Array.from({length:widths[layer+1]},(_,next)=>`c_${layer+1}_${next}`);
+              }
+          });
+          return {nodes,edges,layers:widths.length};
+      };
+      const expeditionCActive=state=>state?.expedition?.C?.active||null;
+      const expeditionCAnnualUsed=state=>Number(state?.expedition?.C?.annualMarchYear)===Number(state?.dynastyYear||state?.year)?
+          expeditionFiniteInt(state?.expedition?.C?.annualMarches,0,EXPEDITION_BALANCE.C.annualMarchLimit):0;
+      const expeditionCAvailableNodes=active=>{
+          if(!active)return [];
+          const ids=active.pendingNodeId?[active.pendingNodeId]:active.position==null?
+              active.map.nodes.filter(node=>node.layer===0).map(node=>node.id):(active.map.edges[active.position]||[]);
+          return ids.map(id=>active.map.nodes.find(node=>node.id===id)).filter(node=>node&&!(active.completedIds||[]).includes(node.id));
+      };
+      const expeditionCStart=(state,size,deployment,warChest,seed,expeditionId)=>{
+          const normalized=normalizeExpeditionState(state),expedition=normalized.expedition,settings=EXPEDITION_BALANCE.C[size];
+          if(!settings||!expedition.unlocked||!EXPEDITION_MODE_READY.C||expedition.C.active||!expeditionId||(normalized.pendingBattleLines||[]).length||
+              expeditionCAnnualUsed(normalized)>=EXPEDITION_BALANCE.C.annualMarchLimit)return {state:normalized,result:null};
+          const prepared=expeditionPrepareDeployment(normalized,'C',deployment),crew=prepared.deployment;
+          const chest=expeditionFiniteInt(warChest);
+          if(prepared.notices.length||crew.troops<=0||chest<settings.minSilver||chest>Number(normalized.treasury))return {state:normalized,result:null};
+          const year=Number(normalized.dynastyYear||normalized.year)||1;
+          const active={id:expeditionId,size,seed:seed>>>0,map:expeditionCGenerateMap(size,seed),position:null,pendingNodeId:null,
+              completedIds:[],troops:crew.troops,injured:0,initialTroops:crew.troops,warChest:chest,initialWarChest:chest,
+              morale:EXPEDITION_BALANCE.C.initialMorale,food:EXPEDITION_BALANCE.C.initialFood,
+              deployment:crew,spentMarches:0,merit:0,defeatCount:0,eventResults:[],transactionIds:[]};
+          const C={...expedition.C,active,annualMarchYear:year,annualMarches:expeditionCAnnualUsed(normalized)};
+          return {state:{...normalized,army:Number(normalized.army)-crew.troops,treasury:Number(normalized.treasury)-chest,
+              expedition:{...expedition,C,lastDeployment:{...expedition.lastDeployment,C:crew}}},result:{active}};
+      };
+      const expeditionCCanMarch=(state,active)=>!!active&&active.spentMarches<EXPEDITION_BALANCE.C[active.size].maxMarches&&
+          expeditionCAnnualUsed(state)<EXPEDITION_BALANCE.C.annualMarchLimit;
+      const expeditionCMoralePower=morale=>morale>=90?1.1:morale>=70?1:morale>=50?.9:morale>=30?.8:morale>=1?.65:0;
+      const expeditionCFoodPower=food=>food>=50?1:food>=25?.9:food>=1?.75:0;
+      const expeditionCQuote=(state,nodeId)=>{
+          const active=expeditionCActive(state),node=expeditionCAvailableNodes(active).find(item=>item.id===nodeId);
+          if(!node||!EXPEDITION_BALANCE.C.battle[node.kind])return null;
+          const country=expeditionACountry(node.countryId),battle=EXPEDITION_BALANCE.C.battle[node.kind];
+          const person=id=>(state.ministers||[]).find(minister=>String(minister.id)===String(id))||null;
+          const commander=active.deployment.commanderId==null?null:person(active.deployment.commanderId);
+          const vice=active.deployment.viceId==null?null:person(active.deployment.viceId);
+          const strategist=active.deployment.strategistId==null?null:person(active.deployment.strategistId);
+          const raw=(Number(commander?.military)||0)*1.2+(Number(vice?.military)||0)*.8+
+              ((Number(strategist?.civil)||0)+(Number(strategist?.military)||0))*(strategist?.specialId==='li_jing'?.75:.5);
+          const basePower=Math.floor(active.troops*armyBasePowerMultiplier(state)*(1+raw/100));
+          const enemyBase=node.enemyPower;
+          const preliminary=Math.min(95,Math.round(basePower*challengePlayerPowerMultiplier(state)/(enemyBase*challengeEnemyPowerMultiplier(state)*1.8)*100)+emperorPolicyBonus(state,'military'));
+          const skill=Math.min(60,battlePlayerSpecialPowerBonus(state,commander,strategist,active.troops,enemyBase)+
+              (commander?.specialId==='xiang_yu'&&preliminary<50?25:0));
+          const enemyReduction=battleEnemyPowerReduction('ATTACK',commander,vice,strategist,active.troops,enemyBase);
+          const horseHolder=imperialBattleHorseHolder(commander,vice,strategist);
+          const ourPower=Math.floor(Math.floor(basePower*(1+skill/100))*challengePlayerPowerMultiplier(state)*
+              expeditionCMoralePower(active.morale)*expeditionCFoodPower(active.food)*
+              (country.traitKind==='attackPower'?1+country.traitRate:1)*
+              (node.kind==='boss'&&country.bossKind==='attackPower'?1+country.bossRate:1)*(horseHolder?1.10:1));
+          const enemyPower=enemyBase*(country.traitKind==='enemyPower'?1+country.traitRate:1)*
+              (node.kind==='boss'&&country.bossKind==='enemyPower'?1+country.bossRate:1)*
+              (1-enemyReduction/100)*challengeEnemyPowerMultiplier(state);
+          const winRate=active.troops>0&&active.food>0&&active.morale>0?
+              Math.min(95,Math.max(0,Math.round(ourPower/(enemyPower*1.8)*100)+emperorPolicyBonus(state,'military')+
+                  (commander?.specialId==='guan_yu'?5:0)+(strategist?.specialId==='zhang_liang'?5:0))):0;
+          const cost=Math.ceil(battle.silver*(country.traitKind==='silver'?1+country.traitRate:1));
+          return {active,node,country,commander,vice,strategist,cost,foodCost:battle.food,ourPower,enemyPower,winRate,
+              horseHolderId:horseHolder?.id||null,
+              canFight:expeditionCCanMarch(state,active)&&active.troops>0&&active.food>0&&active.morale>0&&active.warChest>=cost};
+      };
+      const expeditionCFinish=(state,status,skipLastDefeat=false)=>{
+          const normalized=normalizeExpeditionState(state),expedition=normalized.expedition,active=expedition.C.active;
+          if(!active||expedition.C.settledBattleIds.includes(active.id))return {state:normalized,result:null};
+          const settings=EXPEDITION_BALANCE.C[active.size],bonus=status==='victory'?settings.completionMerit:0;
+          const rate=status==='victory'?1:status==='voluntary'?.8:status==='forced'?.3:0;
+          const merit=Math.floor((active.merit+bonus)*rate);
+          const baseMorale=status==='victory'?3:status==='voluntary'?0:status==='forced'?-3:-5;
+          const morale=baseMorale-Math.max(0,active.defeatCount-(skipLastDefeat?1:0));
+          const returnedTroops=status==='wiped'?0:active.troops+active.injured;
+          const record={id:active.id,size:active.size,status,year:normalized.dynastyYear||normalized.year,
+              merit,returnedTroops,returnedSilver:active.warChest,marches:active.spentMarches,defeats:active.defeatCount};
+          const key=status==='victory'?'victories':status==='voluntary'?'withdrawals':'defeats';
+          const C={...expedition.C,active:null,settledBattleIds:[...expedition.C.settledBattleIds,active.id],
+              history:[...(expedition.C.history||[]),record].slice(-100),lastResult:record,
+              stats:{...expedition.C.stats,[key]:expedition.C.stats[key]+1}};
+          return {state:{...normalized,treasury:Number(normalized.treasury)+active.warChest,army:Number(normalized.army)+returnedTroops,
+              stability:Math.max(0,Number(normalized.stability)+nationalWarMorale(normalized,morale,status==='victory'?'win':'loss')),
+              expedition:{...expedition,C,warMerit:{...expedition.warMerit,C:expedition.warMerit.C+merit}}},result:record};
+      };
+      const expeditionCResolveNode=(state,nodeId,choiceIndex,transactionId)=>{
+          const normalized=normalizeExpeditionState(state),expedition=normalized.expedition,active=expedition.C.active;
+          if(!active||!transactionId||active.transactionIds.includes(transactionId)||!expeditionCCanMarch(normalized,active))return {state:normalized,result:null};
+          const node=expeditionCAvailableNodes(active).find(item=>item.id===nodeId);
+          if(!node||EXPEDITION_BALANCE.C.battle[node.kind])return {state:normalized,result:null};
+          let effect={},label='';
+          if(node.kind==='supply'){
+              if(choiceIndex===0){effect={silver:-EXPEDITION_BALANCE.C.supplyBuySilver,food:EXPEDITION_BALANCE.C.supplyBuyFood};label='購買軍糧';}
+              else if(choiceIndex===1){effect={food:EXPEDITION_BALANCE.C.scavengeFood,morale:EXPEDITION_BALANCE.C.scavengeMorale};label='搜集物資';}
+              else return {state:normalized,result:null};
+          }else if(node.kind==='rest'){
+              if(choiceIndex!==0)return {state:normalized,result:null};
+              effect={food:-EXPEDITION_BALANCE.C.restFood,morale:EXPEDITION_BALANCE.C.restMorale,
+                  heal:Math.floor(active.initialTroops*EXPEDITION_BALANCE.C.restHealFraction)};label='休整營地';
+          }else{
+              const option=expeditionCEventById(node.eventId)?.options?.[choiceIndex];
+              if(!option)return {state:normalized,result:null};
+              effect={...option.effect,food:Number(option.effect.food||0)-5};label=option.label;
+          }
+          if(active.warChest+Number(effect.silver||0)<0)return {state:normalized,result:null};
+          const healed=Math.min(active.injured,Math.max(0,Number(effect.heal)||0));
+          const nextActive={...active,position:node.id,pendingNodeId:null,completedIds:[...active.completedIds,node.id],
+              transactionIds:[...active.transactionIds,transactionId],spentMarches:active.spentMarches+1,
+              warChest:active.warChest+Number(effect.silver||0),food:expeditionCClamp(active.food+Number(effect.food||0)),
+              morale:expeditionCClamp(active.morale+Number(effect.morale||0)),troops:active.troops+healed,injured:active.injured-healed,
+              merit:active.merit+Math.max(0,Math.min(150,Number(effect.merit)||0)),
+              eventResults:[...active.eventResults,{nodeId:node.id,eventId:node.eventId||node.kind,choiceIndex,label}]};
+          const C={...expedition.C,active:nextActive,annualMarchYear:normalized.dynastyYear||normalized.year,
+              annualMarches:expeditionCAnnualUsed(normalized)+1};
+          const next={...normalized,expedition:{...expedition,C}};
+          return nextActive.morale===0?expeditionCFinish(next,'forced'):{state:next,result:{node,label,effect,healed}};
+      };
+      const expeditionCBattle=(state,nodeId,transactionId,rolls)=>{
+          const normalized=normalizeExpeditionState(state),expedition=normalized.expedition,active=expedition.C.active;
+          if(!active||!transactionId||active.transactionIds.includes(transactionId))return {state:normalized,result:null};
+          const quote=expeditionCQuote(normalized,nodeId);
+          if(!quote||!quote.canFight)return {state:normalized,result:null};
+          const randoms=Array.isArray(rolls)?rolls:[Math.random(),Math.random()];let index=0;
+          const outcome=battleOutcome(quote.winRate,()=>randoms[index++]??1),won=outcome.kind==='win';
+          const damage=Math.min(active.troops,Math.floor(active.troops*outcome.casualty*
+              battleLossMultiplier('ATTACK',outcome.kind,quote.vice)*(quote.node.kind==='boss'&&quote.country.bossKind==='casualty'?1+quote.country.bossRate:1)));
+          const injured=Math.min(damage,Math.floor(damage*EXPEDITION_BALANCE.C.injuredFraction));
+          const food=expeditionCClamp(active.food-quote.foodCost);
+          const morale=expeditionCClamp(active.morale+(won?(quote.node.kind==='ordinary'?5:10):outcome.kind==='draw'?-5:-15)-
+              (food===0?EXPEDITION_BALANCE.C.starvationMorale:0));
+          const nextActive={...active,troops:active.troops-damage,injured:active.injured+injured,food,morale,
+              warChest:active.warChest-quote.cost,spentMarches:active.spentMarches+1,
+              transactionIds:[...active.transactionIds,transactionId],defeatCount:active.defeatCount+(outcome.kind==='loss'?1:0),
+              merit:active.merit+(won?EXPEDITION_BALANCE.C.battle[quote.node.kind].merit:0),
+              position:won?quote.node.id:active.position,pendingNodeId:won?null:quote.node.id,
+              completedIds:won?[...active.completedIds,quote.node.id]:active.completedIds};
+          const C={...expedition.C,active:nextActive,annualMarchYear:normalized.dynastyYear||normalized.year,
+              annualMarches:expeditionCAnnualUsed(normalized)+1};
+          const next=consumeImperialBattleHorse({...normalized,expedition:{...expedition,C}},quote.horseHolderId,transactionId);
+          const result={node:quote.node,outcome,damage,injured,food,morale,cost:quote.cost,merit:won?EXPEDITION_BALANCE.C.battle[quote.node.kind].merit:0};
+          const finishStatus=nextActive.troops<=0?'wiped':nextActive.morale<=0?'forced':won&&quote.node.kind==='boss'?'victory':null;
+          if(finishStatus){const finished=expeditionCFinish(next,finishStatus,outcome.kind==='loss');return {state:finished.state,result:{...result,finished:finished.result}};}
+          return {state:next,result};
+      };

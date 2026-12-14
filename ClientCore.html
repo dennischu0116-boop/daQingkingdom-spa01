@@ -1,7 +1,7 @@
       const { useState, useEffect, useLayoutEffect, useRef } = React;
 
       // 遊戲對外顯示版本，未來更新只需要修改這一處。
-      const APP_VERSION = "v2.0.0-spa01";
+      const APP_VERSION = "v1.7.3";
       const QING_CLOUD_BINDING_KEY = 'qing_cloud_active_binding_v1';
       const QING_CLOUD_DRAFT_KEY = 'qing_cloud_new_game_draft';
       const readCloudNewGameDraft = () => {
@@ -39,6 +39,7 @@
       const formatPopulation = value => Math.max(0,Number(value)||0).toLocaleString('zh-TW',{
           minimumFractionDigits:0,maximumFractionDigits:1
       });
+      const formatSignedPopulation = value => `${Math.round((Number(value)||0)*10)>0?'+':Math.round((Number(value)||0)*10)<0?'-':''}${formatPopulation(Math.abs(Number(value)||0))}萬`;
       const roundPopulation = value => Math.max(0,Math.round((Number(value)||0)*10)/10);
       const signedNumber = value => `${Number(value)>0?'+':''}${Number(value)||0}`;
 
@@ -94,104 +95,411 @@
       const challengePlayerPowerMultiplier = state => 1-challengeValue(state,'playerPower')/100;
       const challengeEnemyPowerMultiplier = state => 1+challengeValue(state,'enemyPower')/100;
 
-      const INVENTORY_CAPACITY = 100;
+      const INVENTORY_SCHEMA_VERSION = 2;
       const ITEM_RARITIES = {legendary:{label:'稀世',order:0},rare:{label:'珍貴',order:1},common:{label:'普通',order:2}};
+      const makeImperialItem = (id,name,category,rarity,target,effect,effects=[],price=null,extra={}) =>
+          ({id,name,category,rarity,target,effect,effects:effects.map(([stat,amount])=>({stat,amount})),
+              ...(effects.length===1?{stat:effects[0][0],amount:effects[0][1]}:{}),
+              ...(price==null?{}:{price}),...extra});
       const IMPERIAL_ITEMS = [
-          {id:'ginseng',name:'普通人參',category:'健康藥品',rarity:'rare',effect:'現任皇帝健康 +2',stat:'health',amount:2,target:'emperor',price:200,shopSpecial:true},
-          {id:'century_ginseng',name:'百年人參',category:'健康藥品',rarity:'legendary',effect:'現任皇帝健康 +5',stat:'health',amount:5,target:'emperor'},
-          {id:'palace_elixir',name:'宮廷秘製靈藥',category:'健康藥品',rarity:'legendary',effect:'現任皇帝健康 +15',stat:'health',amount:15,target:'emperor'},
-          {id:'imperial_silk',name:'御賜錦緞',category:'賞賜物品',rarity:'common',effect:'官員忠誠 +5',stat:'loyalty',amount:5,target:'minister',price:300},
-          {id:'imperial_gold',name:'御賜金錠',category:'賞賜物品',rarity:'rare',effect:'官員忠誠 +12',stat:'loyalty',amount:12,target:'minister',price:1500},
-          {id:'gold_hairpin',name:'金簪',category:'賞賜物品',rarity:'common',effect:'妃嬪好感 +5',stat:'affection',amount:5,target:'consort',price:300},
-          {id:'jade_ruyi',name:'玉如意',category:'賞賜物品',rarity:'rare',effect:'妃嬪好感 +10',stat:'affection',amount:10,target:'consort',price:1500},
-          {id:'night_pearl',name:'夜明珠',category:'賞賜物品',rarity:'legendary',effect:'妃嬪好感 +25',stat:'affection',amount:25,target:'consort'},
-          {id:'primer',name:'啟蒙書冊',category:'文武培養',rarity:'common',effect:'皇室子女文治 +3',stat:'civil',amount:3,target:'royal',price:400},
-          {id:'art_of_war',name:'孫子兵法',category:'文武培養',rarity:'rare',effect:'官員或皇室子女武力 +5',stat:'military',amount:5,target:'minister_or_royal',price:1200},
-          {id:'rule_classic',name:'帝王治世秘典',category:'文武培養',rarity:'legendary',effect:'官員或皇室子女文治 +12',stat:'civil',amount:12,target:'minister_or_royal'},
-          {id:'wumu_book',name:'武穆遺書',category:'文武培養',rarity:'legendary',effect:'官員或皇室子女武力 +12',stat:'military',amount:12,target:'minister_or_royal'},
-          {id:'revival_pill',name:'九轉還魂丹',category:'特殊物品',rarity:'legendary',effect:'死亡確認前救治一人',target:'death'}
+          makeImperialItem('ginseng','普通人參','健康體力','rare','emperor','健康+2、體力+10',[['health',2],['energy',10]],500),
+          makeImperialItem('century_ginseng','百年人參','健康體力','legendary','emperor','健康+5、體力+25',[['health',5],['energy',25]]),
+          makeImperialItem('palace_elixir','宮廷秘製靈藥','健康體力','legendary','emperor','健康+10、體力+50',[['health',10],['energy',50]]),
+          makeImperialItem('imperial_tonic','御用補氣湯','健康體力','common','emperor','體力+10',[['energy',10]],300),
+          makeImperialItem('snow_lotus','天山雪蓮','健康體力','legendary','emperor','健康+8、體力+40',[['health',8],['energy',40]]),
+          makeImperialItem('dragon_essence_pill','龍元丹','健康體力','legendary','emperor','體力+100',[['energy',100]]),
+          makeImperialItem('complete_restoration_pill','十全大補丹','健康體力','rare','emperor','體力+30',[['energy',30]],1200),
+          makeImperialItem('imperial_silk','御賜錦緞','官員賞賜','common','minister','忠誠+10',[['loyalty',10]],200),
+          makeImperialItem('imperial_gold','御賜金錠','官員賞賜','rare','minister','忠誠+25',[['loyalty',25]],800),
+          makeImperialItem('qilin_jade_pendant','麒麟玉佩','官員賞賜','rare','minister','忠誠+15、資質+3',[['loyalty',15],['aptitude',3]],1500),
+          makeImperialItem('jade_court_beads','翡翠朝珠','官員賞賜','rare','minister','忠誠+10、文武各+5',[['loyalty',10],['civil',5],['military',5]],1200),
+          makeImperialItem('iron_voucher','丹書鐵券','官員賞賜','legendary','minister','忠誠+50、退休延後5年',[['loyalty',50],['retirementDelayYears',5]]),
+          makeImperialItem('dragon_seal','龍紋御印','官員賞賜','legendary','all_ministers','全體官員忠誠+20',[['loyalty',20]]),
+          makeImperialItem('gold_hairpin','金簪','妃嬪賞賜','common','consort','好感+10',[['affection',10]],200),
+          makeImperialItem('jade_ruyi','玉如意','妃嬪賞賜','rare','consort','好感+35、生育+5',[['affection',35],['fertility',5]],1500),
+          makeImperialItem('night_pearl','夜明珠','妃嬪賞賜','legendary','consort','好感+50、生育+8',[['affection',50],['fertility',8]]),
+          makeImperialItem('hundred_children_sachet','百子香囊','妃嬪賞賜','common','consort','下次受孕機率+10百分點',[['nextConceptionBonus',.10]],300),
+          makeImperialItem('harmony_jade_pendant','和合玉佩','妃嬪賞賜','rare','consort','好感+15、下次受孕機率+25百分點',[['affection',15],['nextConceptionBonus',.25]],1000),
+          makeImperialItem('child_blessing_guanyin','送子玉觀音','妃嬪賞賜','legendary','consort','下一胎皇嗣資質+15',[['nextBirthAptitude',15]]),
+          makeImperialItem('golden_mother_register','慈母金冊','妃嬪賞賜','legendary','consort','子女培養效率+20%，5年',[['motherTrainingYears',5]]),
+          makeImperialItem('phoenix_crown','鳳凰金冠','妃嬪賞賜','legendary','all_consorts','全體妃嬪好感+20',[['affection',20]]),
+          makeImperialItem('primer','啟蒙書冊','文武培養','common','training','文治+5',[['civil',5]],400),
+          makeImperialItem('martial_primer','武學入門','文武培養','common','training','武力+5',[['military',5]],400),
+          makeImperialItem('four_books_five_classics','四書五經','文武培養','rare','training','文治+12',[['civil',12]],1200),
+          makeImperialItem('art_of_war','孫子兵法','文武培養','rare','training','武力+12',[['military',12]],1200),
+          makeImperialItem('civil_martial_compendium','文武通鑑','文武培養','rare','training','文武各+8',[['civil',8],['military',8]],1500),
+          makeImperialItem('master_notes','名師手札','文武培養','rare','training','資質+5',[['aptitude',5]],2000),
+          makeImperialItem('rule_classic','帝王治世秘典','文武培養','legendary','training','文治+30',[['civil',30]]),
+          makeImperialItem('wumu_book','武穆遺書','文武培養','legendary','training','武力+30',[['military',30]]),
+          makeImperialItem('zizhi_tongjian','資治通鑑','文武培養','legendary','training','文治+20、資質+5',[['civil',20],['aptitude',5]]),
+          makeImperialItem('taigong_military_classic','太公兵法','文武培養','legendary','training','武力+20、資質+5',[['military',20],['aptitude',5]]),
+          makeImperialItem('imperial_heart_classic','帝王心經','文武培養','legendary','training','文武各+20',[['civil',20],['military',20]]),
+          makeImperialItem('sage_scroll','聖賢遺卷','文武培養','legendary','training','資質+15',[['aptitude',15]]),
+          makeImperialItem('master_tutoring_decree','名師親授帖','文武培養','legendary','training','培養效率+30%，5年',[['teacherTrainingYears',5]]),
+          makeImperialItem('civil_martial_heavenly_book','文武天書','文武培養','legendary','training','文武各+30、資質+10',[['civil',30],['military',30],['aptitude',10]]),
+          makeImperialItem('revival_pill','九轉還魂丹','特殊救治','legendary','death','死亡確認前救治一人'),
+          makeImperialItem('joseon_royal_ginseng','高麗御參','異國貢品','rare','emperor','健康+3、體力+30',[['health',3],['energy',30]],null,{exclusiveNationId:'foreign_joseon'}),
+          makeImperialItem('joseon_ginseng_king','朝鮮御用參王','異國貢品','legendary','emperor','健康+5、體力+60',[['health',5],['energy',60]],null,{exclusiveNationId:'foreign_joseon'}),
+          makeImperialItem('dai_viet_agarwood','安南沉香','異國貢品','rare','emperor','體力+25、民心+5',[['energy',25],['stability',5]],null,{exclusiveNationId:'foreign_dai_viet'}),
+          makeImperialItem('dai_viet_ambergris','安南龍涎香','異國貢品','legendary','emperor','體力+50、民心+15',[['energy',50],['stability',15]],null,{exclusiveNationId:'foreign_dai_viet'}),
+          makeImperialItem('ayutthaya_gold_jewelry','暹羅金飾','異國貢品','rare','consort','好感+30、生育+5',[['affection',30],['fertility',5]],null,{exclusiveNationId:'foreign_ayutthaya'}),
+          makeImperialItem('ayutthaya_golden_elephant','暹羅金象','異國貢品','legendary','all_consorts','全體妃嬪好感+25、生育永久+3',[['affection',25],['fertility',3]],null,{exclusiveNationId:'foreign_ayutthaya'}),
+          makeImperialItem('tokugawa_strategy_scroll','東瀛兵法卷','異國貢品','rare','training','武力+15',[['military',15]],null,{exclusiveNationId:'foreign_tokugawa'}),
+          makeImperialItem('tokugawa_famous_sword','東瀛名刀','異國貢品','legendary','training','武力+40',[['military',40]],null,{exclusiveNationId:'foreign_tokugawa'}),
+          makeImperialItem('dzungar_riding_scroll','草原騎射秘卷','異國貢品','rare','training','武力+12、資質+5',[['military',12],['aptitude',5]],null,{exclusiveNationId:'foreign_dzungar'}),
+          makeImperialItem('dzungar_blood_sweat_horse','草原汗血馬','異國貢品','legendary','training','武力+25、下次本人參戰有效戰力+10%',[['military',25],['horseBattleCharges',1]],null,{exclusiveNationId:'foreign_dzungar'}),
+          makeImperialItem('mughal_gem','天竺寶石','異國貢品','rare','consort','好感+40',[['affection',40]],null,{exclusiveNationId:'foreign_mughal'}),
+          makeImperialItem('mughal_royal_diamond','蒙兀兒寶鑽','異國貢品','legendary','consort','好感+80、生育+10',[['affection',80],['fertility',10]],null,{exclusiveNationId:'foreign_mughal'}),
+          makeImperialItem('russia_northern_herb','北境藥草','異國貢品','rare','emperor','體力+35',[['energy',35]],null,{exclusiveNationId:'foreign_russia'}),
+          makeImperialItem('russia_siberian_snow_ginseng','西伯利亞雪參','異國貢品','legendary','emperor','健康+5、體力+75',[['health',5],['energy',75]],null,{exclusiveNationId:'foreign_russia'}),
+          makeImperialItem('ottoman_sultan_coin','蘇丹金幣','異國貢品','rare','minister','忠誠+40',[['loyalty',40]],null,{exclusiveNationId:'foreign_ottoman'}),
+          makeImperialItem('ottoman_sultan_seal','蘇丹金印','異國貢品','legendary','all_ministers','全體官員忠誠+30',[['loyalty',30]],null,{exclusiveNationId:'foreign_ottoman'}),
+          makeImperialItem('england_royal_manuscript','皇家學術手稿','異國貢品','rare','training','文治+10、資質+5',[['civil',10],['aptitude',5]],null,{exclusiveNationId:'foreign_england'}),
+          makeImperialItem('england_royal_academy_tome','皇家學術典籍','異國貢品','legendary','training','文治+25、資質+15',[['civil',25],['aptitude',15]],null,{exclusiveNationId:'foreign_england'}),
+          makeImperialItem('france_classics','法蘭西典籍','異國貢品','rare','training','文武各+10',[['civil',10],['military',10]],null,{exclusiveNationId:'foreign_france'}),
+          makeImperialItem('france_versailles_collection','凡爾賽珍藏','異國貢品','legendary','training','文武各+25、資質+10',[['civil',25],['military',25],['aptitude',10]],null,{exclusiveNationId:'foreign_france'})
       ];
       const IMPERIAL_ITEM_MAP = Object.fromEntries(IMPERIAL_ITEMS.map(item=>[item.id,item]));
+      const IMPERIAL_ITEM_ASSET_BASE=String(globalThis.QING_ITEM_ASSET_BASE||
+          'https://dennischu0116-boop.github.io/dachikingdom/assets/items/').replace(/\/?$/, '/');
+      // Each pair is the alpha-weighted visual centre inside its 7×8 sprite cell.
+      // The artwork is safely inside each cell, but the painted objects are not centred on the grid.
+      const IMPERIAL_ICON_CENTERS=[
+          [[.619,.660],[.635,.730],[.578,.698],[.505,.732],[.440,.680],[.425,.699],[.395,.695]],
+          [[.610,.670],[.600,.677],[.565,.680],[.472,.649],[.427,.686],[.418,.664],[.457,.635]],
+          [[.613,.636],[.589,.654],[.563,.655],[.502,.663],[.440,.687],[.426,.637],[.402,.598]],
+          [[.584,.568],[.590,.566],[.552,.548],[.502,.568],[.456,.566],[.432,.565],[.407,.563]],
+          [[.592,.501],[.591,.505],[.555,.500],[.508,.502],[.456,.492],[.425,.500],[.407,.503]],
+          [[.581,.423],[.589,.447],[.573,.439],[.510,.472],[.450,.447],[.408,.454],[.405,.445]],
+          [[.584,.321],[.593,.350],[.577,.320],[.507,.301],[.437,.318],[.416,.311],[.400,.327]],
+          [[.597,.323],[.583,.290],[.540,.306],[.501,.294],[.469,.296],[.425,.298],[.408,.296]]
+      ];
+      const imperialItemIconStyle=item=>{
+          const index=IMPERIAL_ITEMS.findIndex(entry=>entry.id===item?.id);
+          const column=Math.max(0,index)%7,row=Math.floor(Math.max(0,index)/7);
+          const [centerX,centerY]=IMPERIAL_ICON_CENTERS[row]?.[column]||[.5,.5];
+          return {backgroundImage:`url("${IMPERIAL_ITEM_ASSET_BASE}imperial-items-v2.png?v=1.7.3-center")`,
+              backgroundSize:'700% 800%',
+              backgroundPosition:`${(column+centerX-.5)/6*100}% ${(row+centerY-.5)/7*100}%`,
+              backgroundRepeat:'no-repeat'};
+      };
+      const IMPERIAL_GENERAL_ITEMS=IMPERIAL_ITEMS.slice(0,34).map(item=>item.id);
+      const IMPERIAL_ITEM_POOLS={
+          HEALTH:IMPERIAL_ITEMS.slice(0,7).map(item=>item.id),
+          MINISTER:IMPERIAL_ITEMS.slice(7,13).map(item=>item.id),
+          CONSORT:IMPERIAL_ITEMS.slice(13,21).map(item=>item.id),
+          CULTIVATION:IMPERIAL_ITEMS.slice(21,34).map(item=>item.id),
+          GENERAL:IMPERIAL_GENERAL_ITEMS,
+          MARTIAL:['martial_primer','art_of_war','wumu_book','taigong_military_classic'],
+          MENTOR:['master_notes','zizhi_tongjian','taigong_military_classic','sage_scroll','master_tutoring_decree']
+      };
+      const normalizePendingShopNotice = raw => {
+          if(!raw||!Array.isArray(raw.items))return null;
+          const year=Math.max(1,Math.floor(Number(raw.year)||1));
+          const items=raw.items.filter(item=>IMPERIAL_ITEM_MAP[item?.id]?.price&&Number.isFinite(Number(item.count)))
+              .map(item=>({id:item.id,name:IMPERIAL_ITEM_MAP[item.id].name,
+                  count:Math.max(1,Math.min(16,Math.floor(Number(item.count))))}));
+          return items.length?{year,items}:null;
+      };
       const inventoryUsedSlots = inventory => Object.values(inventory||{}).filter(quantity=>Number(quantity)>0).length;
       const randomInt = (min,max) => min+Math.floor(Math.random()*(max-min+1));
       const createYearlyImperialShop = year => {
-          const cards=[],priced=IMPERIAL_ITEMS.filter(item=>item.price&&!item.shopSpecial);
-          priced.forEach(item=>{
-              const count=item.rarity==='common'?4:1;
-              for(let index=0;index<count;index++)cards.push({id:`shop_${year}_${item.id}_${index}`,itemId:item.id,sold:false});
-          });
-          const finalItem=Math.random()<.10?'ginseng':priced[randomInt(0,priced.length-1)].id;
-          cards.push({id:`shop_${year}_${finalItem}_bonus`,itemId:finalItem,sold:false});
-          return cards;
+          const priced=IMPERIAL_ITEMS.filter(item=>item.price),common=priced.filter(item=>item.rarity==='common');
+          const rare=priced.filter(item=>item.rarity==='rare'&&item.id!=='ginseng');
+          const chosen=common.map(item=>item.id),remainingRare=[...rare];
+          for(let i=0;i<4;i++){
+              const eligible=common.filter(item=>item.id!=='imperial_tonic'||chosen.filter(id=>id===item.id).length<2);
+              chosen.push(eligible[randomInt(0,eligible.length-1)].id);
+          }
+          for(let i=0;i<5;i++){
+              const index=randomInt(0,remainingRare.length-1);
+              chosen.push(remainingRare.splice(index,1)[0].id);
+          }
+          if(Math.random()<.10)chosen.push('ginseng');
+          else {
+              const eligible=priced.filter(item=>item.id!=='ginseng'&&
+                  (item.rarity!=='rare'||!chosen.includes(item.id))&&
+                  (item.id!=='imperial_tonic'||chosen.filter(id=>id===item.id).length<2));
+              chosen.push(eligible[randomInt(0,eligible.length-1)].id);
+          }
+          return chosen.map((itemId,index)=>({id:`shop_${year}_${itemId}_${index}`,itemId,sold:false}));
       };
       const normalizeInventoryState = rawState => {
           const state=rawState||{};
           const inventory=Object.fromEntries(Object.entries(state.inventory||{})
-              .filter(([id,quantity])=>IMPERIAL_ITEM_MAP[id]&&Number(quantity)>0)
-              .map(([id,quantity])=>[id,Math.max(0,Math.floor(Number(quantity)||0))]));
+              .filter(([id,quantity])=>IMPERIAL_ITEM_MAP[id]&&Number.isSafeInteger(Number(quantity))&&Number(quantity)>0)
+              .map(([id,quantity])=>[id,Number(quantity)]));
+          const pending=Array.isArray(state.pendingItemRewards)?state.pendingItemRewards:[];
+          if(Number(state.inventorySchemaVersion||0)<INVENTORY_SCHEMA_VERSION)
+              pending.forEach(reward=>{if(IMPERIAL_ITEM_MAP[reward?.itemId]&&Number.isSafeInteger(Number(reward.quantity))&&Number(reward.quantity)>0)
+                  inventory[reward.itemId]=(inventory[reward.itemId]||0)+Number(reward.quantity);});
           const year=Math.max(1,Math.round(Number(state.dynastyYear||state.year)||1));
           const sameYear=Number(state.imperialShopYear)===year&&Array.isArray(state.imperialShopStock);
-          return {...state,inventory,pendingItemRewards:Array.isArray(state.pendingItemRewards)?state.pendingItemRewards:[],
+          return {...state,inventory,inventorySchemaVersion:INVENTORY_SCHEMA_VERSION,
+              inventoryMigrationBackup:Number(state.inventorySchemaVersion||0)<INVENTORY_SCHEMA_VERSION?
+                  (state.inventoryMigrationBackup||{inventory:state.inventory||{},pendingItemRewards:pending}):state.inventoryMigrationBackup,
+              pendingItemRewards:Number(state.inventorySchemaVersion||0)<INVENTORY_SCHEMA_VERSION?[]:pending,
               pendingItemNotices:Array.isArray(state.pendingItemNotices)?state.pendingItemNotices:[],
               imperialShopYear:year,imperialShopStock:sameYear?state.imperialShopStock:createYearlyImperialShop(year),
               rescuedThisDynastyYear:Array.isArray(state.rescuedThisDynastyYear)&&Number(state.rescuedThisDynastyYearValue)===year
                   ?state.rescuedThisDynastyYear:[],rescuedThisDynastyYearValue:year,
               pendingDeathCandidates:Array.isArray(state.pendingDeathCandidates)?state.pendingDeathCandidates:[]};
       };
+      const imperialHealthAgeFactor = age => {
+          const years=Math.max(0,Math.floor(Number(age)||0));
+          return years<=50?1:years<=60?.9:years<=70?.8:years<=80?.7:years<=90?.6:years<=100?.5:.4;
+      };
+      const imperialItemTargetAllowed = (item,kind) => item?.target===kind||
+          item?.target==='training'&&['emperor','minister','royal'].includes(kind)||
+          item?.target==='all_ministers'&&kind==='all'||item?.target==='all_consorts'&&kind==='all';
+      const imperialPersonAvailable = (person,kind) => !!person&&person.alive!==false&&
+          !person.deceased&&(kind!=='royal'||!person.expelled);
+      const imperialItemTarget = (state,kind,id) => kind==='emperor'?state:
+          kind==='minister'?(state.ministers||[]).find(person=>String(person.id)===String(id)):
+          kind==='consort'?(state.consorts||[]).find(person=>String(person.id)===String(id)):
+          kind==='royal'?(state.childrenList||[]).find(person=>String(person.id)===String(id)):null;
+      const applyImperialPersonEffects = (person,item,count,year,age) => {
+          let result={...person},gains={...(person.itemPermanentGains||{})};
+          for(const {stat,amount} of item.effects){
+              if(['teacherTrainingYears','motherTrainingYears'].includes(stat)){
+                  const field=stat==='teacherTrainingYears'?'itemTeacherUntilYear':'itemMotherUntilYear';
+                  result[field]=Math.max(year,Number(result[field])||year)+amount*count;
+                  continue;
+              }
+              const value=stat==='fertility'&&result.fertility==null&&typeof getFertility==='function'
+                  ?getFertility(result):Number(result[stat])||0;
+              const actual=stat==='health'?Math.round(amount*count*imperialHealthAgeFactor(age)*10)/10:amount*count;
+              const cap=['health','loyalty','affection','stability'].includes(stat)?100:null;
+              const next=cap==null?value+actual:Math.max(value,Math.min(cap,value+actual));
+              if(!Number.isFinite(next)||!Number.isSafeInteger(Math.trunc(next)))throw new Error('物品效果超出安全數值');
+              result[stat]=next;
+              if(['civil','military','aptitude','fertility'].includes(stat))gains[stat]=(Number(gains[stat])||0)+(next-value);
+          }
+          result.itemPermanentGains=gains;
+          return result;
+      };
+      const applyImperialItemTransaction = (rawState,actions) => {
+          const state=normalizeInventoryState(rawState),list=Array.isArray(actions)?actions:[];
+          if(!list.length)return {state,error:'未選擇物品'};
+          const needed={};
+          for(const action of list){
+              const item=IMPERIAL_ITEM_MAP[action?.itemId],count=Number(action?.quantity);
+              if(!item||item.target==='death'||!Number.isSafeInteger(count)||count<1||!imperialItemTargetAllowed(item,action.kind))
+                  return {state,error:'物品或使用對象不適用'};
+              needed[item.id]=(needed[item.id]||0)+count;
+              if(!Number.isSafeInteger(needed[item.id])||needed[item.id]>Number(state.inventory[item.id]||0))
+                  return {state,error:'物品庫存不足'};
+              if(item.target==='all_ministers'&&!(state.ministers||[]).some(person=>imperialPersonAvailable(person,'minister'))||
+                  item.target==='all_consorts'&&!(state.consorts||[]).some(person=>imperialPersonAvailable(person,'consort')))
+                  return {state,error:'目前沒有符合資格的人物'};
+              if(!['all_ministers','all_consorts'].includes(item.target)&&
+                  !imperialPersonAvailable(imperialItemTarget(state,action.kind,action.targetId),action.kind))
+                  return {state,error:'人物已不符合使用資格'};
+          }
+          let next={...state},year=Math.max(1,Number(state.dynastyYear||state.year)||1);
+          const permanent={...(state.itemPermanentAbilityGains||{})};
+          try{
+              for(const action of list){
+                  const item=IMPERIAL_ITEM_MAP[action.itemId],count=Number(action.quantity);
+                  const beforeAction={...next};
+                  const beneficiaries=item.target==='all_ministers'?(next.ministers||[]).filter(person=>imperialPersonAvailable(person,'minister')).length:
+                      item.target==='all_consorts'?(next.consorts||[]).filter(person=>imperialPersonAvailable(person,'consort')).length:1;
+                  item.effects.filter(effect=>['civil','military','aptitude','fertility'].includes(effect.stat)).forEach(effect=>{
+                      permanent[effect.stat]=(Number(permanent[effect.stat])||0)+effect.amount*count*beneficiaries;
+                  });
+                  const update=(person,kind)=>applyImperialPersonEffects(person,item,count,year,
+                      kind==='emperor'?state.age:kind==='minister'?(typeof inferMinisterAge==='function'?inferMinisterAge(person,state):person.age):person.age);
+                  if(item.target==='all_ministers')next.ministers=(next.ministers||[]).map(person=>imperialPersonAvailable(person,'minister')?update(person,'minister'):person);
+                  else if(item.target==='all_consorts')next.consorts=(next.consorts||[]).map(person=>imperialPersonAvailable(person,'consort')?update(person,'consort'):person);
+                  else if(action.kind==='emperor')next=update(next,'emperor');
+                  else if(action.kind==='minister'){
+                      next.ministers=(next.ministers||[]).map(person=>String(person.id)===String(action.targetId)?update(person,'minister'):person);
+                      const minister=(next.ministers||[]).find(person=>String(person.id)===String(action.targetId));
+                      if(minister?.royalChildId!=null)next.childrenList=(next.childrenList||[]).map(person=>String(person.id)===String(minister.royalChildId)?
+                          {...person,...Object.fromEntries(item.effects.filter(effect=>['civil','military','aptitude'].includes(effect.stat)).map(effect=>[effect.stat,minister[effect.stat]])),
+                              itemPermanentGains:minister.itemPermanentGains,itemTeacherUntilYear:minister.itemTeacherUntilYear}:person);
+                  } else if(action.kind==='consort')next.consorts=(next.consorts||[]).map(person=>String(person.id)===String(action.targetId)?update(person,'consort'):person);
+                  else if(action.kind==='royal'){
+                      next.childrenList=(next.childrenList||[]).map(person=>String(person.id)===String(action.targetId)?update(person,'royal'):person);
+                      const child=(next.childrenList||[]).find(person=>String(person.id)===String(action.targetId));
+                      next.ministers=(next.ministers||[]).map(person=>String(person.royalChildId)===String(action.targetId)?
+                          {...person,...Object.fromEntries(item.effects.filter(effect=>['civil','military','aptitude'].includes(effect.stat)).map(effect=>[effect.stat,child[effect.stat]])),
+                              itemPermanentGains:child.itemPermanentGains,itemTeacherUntilYear:child.itemTeacherUntilYear}:person);
+                      if(child?.royalId)next.royalFamily=(next.royalFamily||[]).map(person=>String(person.id)===String(child.royalId)?
+                          {...person,...Object.fromEntries(item.effects.filter(effect=>['civil','military','aptitude'].includes(effect.stat)).map(effect=>[effect.stat,child[effect.stat]])),
+                              itemPermanentGains:child.itemPermanentGains,itemTeacherUntilYear:child.itemTeacherUntilYear,
+                              horseBattleCharges:child.horseBattleCharges}:person);
+                  }
+                  const field=stat=>({teacherTrainingYears:'itemTeacherUntilYear',motherTrainingYears:'itemMotherUntilYear'}[stat]||stat);
+                  const beforePeople=item.target==='all_ministers'?(beforeAction.ministers||[]).filter(person=>imperialPersonAvailable(person,'minister')):
+                      item.target==='all_consorts'?(beforeAction.consorts||[]).filter(person=>imperialPersonAvailable(person,'consort')):
+                      [imperialItemTarget(beforeAction,action.kind,action.targetId)];
+                  const effectChanged=beforePeople.some(person=>{
+                      const kind=item.target==='all_ministers'?'minister':item.target==='all_consorts'?'consort':action.kind;
+                      const after=imperialItemTarget(next,kind,person?.id);
+                      return item.effects.some(effect=>Number(after?.[field(effect.stat)]||0)>Number(person?.[field(effect.stat)]||0));
+                  });
+                  if(!effectChanged)throw new Error('所有效果都已達上限，物品沒有消耗');
+              }
+          }catch(error){return {state,error:error.message||'物品效果無法安全結算'};}
+          const inventory={...next.inventory};
+          Object.entries(needed).forEach(([id,count])=>{inventory[id]-=count;if(!inventory[id])delete inventory[id];});
+          const used={...(next.itemUseStats||{})};
+          Object.entries(needed).forEach(([id,count])=>{used[id]=(Number(used[id])||0)+count;});
+          return {state:{...next,inventory,itemUseStats:used,itemPermanentAbilityGains:permanent},error:null};
+      };
       const appendStateLog = (state,text) => ({...state,logsAdd:[state.logsAdd,text].filter(Boolean).join('\n')});
       const grantInventoryItem = (rawState,itemId,source='事件獎勵',refundSilver=0) => {
           const state=normalizeInventoryState(rawState),item=IMPERIAL_ITEM_MAP[itemId];
           if(!item)return state;
-          const owns=Number(state.inventory[itemId])>0;
-          if(!owns&&inventoryUsedSlots(state.inventory)>=INVENTORY_CAPACITY){
-              const reward={id:royalNewId('reward'),itemId,quantity:1,source,refundSilver:Math.max(0,Number(refundSilver)||0)};
-              return appendStateLog({...state,pendingItemRewards:[...(state.pendingItemRewards||[]),reward]},
-                  `【皇家寶庫】${source}抽中${item.name}，因背包已滿轉入待領。`);
-          }
+          if(!Number.isSafeInteger(Number(state.inventory[itemId]||0)+1))return state;
           const notice=source.startsWith('皇家商店')?state.pendingItemNotices:[...(state.pendingItemNotices||[]),{
               id:royalNewId('item_notice'),itemId,quantity:1,source}];
-          return appendStateLog({...state,inventory:{...state.inventory,[itemId]:(Number(state.inventory[itemId])||0)+1},pendingItemNotices:notice},
+          const acquired={...(state.itemAcquireStats||{})};acquired[itemId]=(Number(acquired[itemId])||0)+1;
+          return appendStateLog({...state,inventory:{...state.inventory,[itemId]:(Number(state.inventory[itemId])||0)+1},
+              itemAcquireStats:acquired,itemForeignTributeCount:(Number(state.itemForeignTributeCount)||0)+
+                  (item.exclusiveNationId&&source.includes('進貢')?1:0),pendingItemNotices:notice},
               `【皇家寶庫】${source}獲得${item.name}×1。`);
+      };
+      const claimImperialItemReward = (rawState,rewardId,itemId,source,chance=1) => {
+          if(!rewardId)return rawState;
+          const state=normalizeInventoryState(rawState),claimed={...(state.imperialItemRewardClaims||{})};
+          if(Object.prototype.hasOwnProperty.call(claimed,rewardId))return state;
+          const awarded=!!itemId&&Math.random()<chance;
+          claimed[rewardId]={awarded,itemId:awarded?itemId:null};
+          return awarded?grantInventoryItem({...state,imperialItemRewardClaims:claimed},itemId,source):
+              {...state,imperialItemRewardClaims:claimed};
+      };
+      const IMPERIAL_TECH_REWARDS={agricultural_reform:'complete_restoration_pill',
+          commercial_tax_reform:'imperial_gold',frontier_defense:'art_of_war',
+          inspection_system:'jade_court_beads',imperial_exam_reform:'master_notes',
+          modern_academy:'four_books_five_classics'};
+      const claimImperialTechnologyReward=(state,technologyId)=>{
+          const itemId=IMPERIAL_TECH_REWARDS[technologyId];
+          return itemId?claimImperialItemReward(state,`technology:${technologyId}`,itemId,`科技完成・${TECHNOLOGY_MAP?.[technologyId]?.name||technologyId}`):state;
+      };
+      const IMPERIAL_CONQUEST_REWARDS={foreign_joseon:'century_ginseng',foreign_dai_viet:'wumu_book',
+          foreign_ayutthaya:'child_blessing_guanyin',foreign_tokugawa:'imperial_heart_classic',
+          foreign_dzungar:'taigong_military_classic',foreign_mughal:'night_pearl',
+          foreign_russia:'snow_lotus',foreign_ottoman:'dragon_seal',foreign_england:'sage_scroll',
+          foreign_france:'master_tutoring_decree'};
+      const migrateImperialFixedRewards=rawState=>{
+          if(Number(rawState.imperialRewardMigrationVersion)>=2)return rawState;
+          let state={...rawState};const granted=[];
+          (state.unlockedTechs||[]).forEach(id=>{
+              if(!IMPERIAL_TECH_REWARDS[id])return;
+              const key=`technology:${id}`;
+              if(!state.imperialItemRewardClaims?.[key]){
+                  state=claimImperialTechnologyReward(state,id);granted.push(key);
+              }
+          });
+          const countries=state.expedition?.A?.countries||{};
+          Object.entries(IMPERIAL_CONQUEST_REWARDS).forEach(([nationId,itemId])=>{
+              if(!countries[nationId]?.completionClaimed)return;
+              const key=`conquest:foreign:${nationId}:complete`;
+              if(!state.imperialItemRewardClaims?.[key]){
+                  state=claimImperialItemReward(state,key,itemId,`舊征服紀錄補發・${nationId}`);granted.push(key);
+              }
+          });
+          if(Object.keys(IMPERIAL_CONQUEST_REWARDS).every(id=>countries[id]?.completionClaimed)&&
+              !state.imperialItemRewardClaims?.['conquest:foreign:all_complete']){
+              state=claimImperialItemReward(state,'conquest:foreign:all_complete','civil_martial_heavenly_book','舊十國征服紀錄補發');
+              granted.push('conquest:foreign:all_complete');
+          }
+          return {...state,imperialRewardMigrationVersion:2,
+              imperialLegacyEndlessItemMilestoneFloor:Math.floor(Math.max(0,Number(state.expedition?.B?.highestCleared)||0)/10)*10,
+              imperialMigrationGranted:granted};
+      };
+      const rollImperialWarItem = (rarityWeights={common:70,rare:30}) =>
+          drawInventoryItem('GENERAL',rarityWeights);
+      const imperialBattleHorseHolder=(commander,vice,strategist)=>
+          [commander,vice,strategist].find(person=>person?.id!=null&&Number(person.horseBattleCharges)>0)||null;
+      const consumeImperialBattleHorse=(state,holderId,battleId)=>{
+          if(holderId==null||!battleId)return state;
+          const claims={...(state.imperialHorseBattleClaims||{})};
+          if(claims[battleId])return state;
+          const holder=(state.ministers||[]).find(person=>String(person.id)===String(holderId));
+          if(!holder||Number(holder.horseBattleCharges)<1)return state;
+          claims[battleId]=String(holderId);
+          const remaining=Number(holder.horseBattleCharges)-1;
+          return {...state,imperialHorseBattleClaims:claims,
+              ministers:(state.ministers||[]).map(person=>String(person.id)===String(holderId)?
+                  {...person,horseBattleCharges:remaining}:person),
+              childrenList:holder.royalChildId==null?state.childrenList:(state.childrenList||[]).map(person=>
+                  String(person.id)===String(holder.royalChildId)?{...person,horseBattleCharges:remaining}:person)};
+      };
+      const imperialItemBonusSummary=(state,person)=>{
+          const year=Number(state?.dynastyYear||state?.year)||1,parts=[];
+          if(Number(person?.itemTeacherUntilYear)>year)parts.push('名師培養+30%（尚餘'+(Number(person.itemTeacherUntilYear)-year)+'年）');
+          else if(Number(person?.itemTeacherUntilYear)===year)parts.push('名師培養今年已到期');
+          if(Number(person?.itemMotherUntilYear)>year)parts.push('子女培養+20%（尚餘'+(Number(person.itemMotherUntilYear)-year)+'年）');
+          else if(Number(person?.itemMotherUntilYear)===year)parts.push('子女培養今年已到期');
+          if(Number(person?.retirementDelayYears)>0)parts.push('退休延後'+person.retirementDelayYears+'年');
+          if(Number(person?.nextConceptionBonus)>0)parts.push('下次受孕+'+Math.round(person.nextConceptionBonus*100)+'百分點');
+          if(Number(person?.nextBirthAptitude)>0)parts.push('下一胎資質+'+person.nextBirthAptitude);
+          if(Number(person?.horseBattleCharges)>0)parts.push('汗血馬戰鬥增益'+person.horseBattleCharges+'次');
+          const gains=Object.entries(person?.itemPermanentGains||{}).filter(([,amount])=>Number(amount)>0)
+              .map(([stat,amount])=>({civil:'文',military:'武',aptitude:'資質',fertility:'生育'}[stat]||stat)+'+'+amount);
+          if(gains.length)parts.push('物品永久提升：'+gains.join('、'));
+          return parts.join('；')||'目前沒有持續物品增益';
       };
       const weightedChoice = entries => {
           const total=entries.reduce((sum,entry)=>sum+entry.weight,0);let roll=Math.random()*total;
           return entries.find(entry=>(roll-=entry.weight)<=0)?.value||entries[entries.length-1]?.value;
       };
-      const drawInventoryItem = pool => {
-          const items=(pool||[]).map(id=>IMPERIAL_ITEM_MAP[id]).filter(Boolean);
-          const rarityEntries=[['common',75],['rare',22],['legendary',3]]
+      const drawInventoryItem = (pool,rarityWeights={common:65,rare:30,legendary:5}) => {
+          const items=(typeof pool==='string'?IMPERIAL_ITEM_POOLS[pool]||[]:pool||[])
+              .map(id=>IMPERIAL_ITEM_MAP[id]).filter(item=>item&&!item.exclusiveNationId&&
+                  item.id!=='revival_pill'&&item.id!=='civil_martial_heavenly_book');
+          if(!items.length)throw new Error('皇家寶庫掉落池為空或包含非法物品');
+          const rarityEntries=Object.entries(rarityWeights)
               .filter(([rarity])=>items.some(item=>item.rarity===rarity)).map(([value,weight])=>({value,weight}));
           const rarity=weightedChoice(rarityEntries),sameRarity=items.filter(item=>item.rarity===rarity);
           return weightedChoice(sameRarity.map(item=>({value:item.id,
-              weight:item.id==='revival_pill'?1:item.category==='健康藥品'?2:10})));
+              weight:item.id==='dragon_essence_pill'?.5:1})));
       };
       const maybeGrantInventoryItem = (state,pool,source,chance=.20,refundSilver=0) =>
           Math.random()<chance?grantInventoryItem(state,drawInventoryItem(pool),source,refundSilver):state;
       const makeInventoryEventOption = (text,effect) => ({text,effect});
       const createSpecialAdventureEvent = state => {
           const key=weightedChoice([
-              {value:'market',weight:10},{value:'books',weight:10},{value:'herbs',weight:3},
-              {value:'temple',weight:1},{value:'elixir',weight:1},{value:'revival',weight:1}
+              {value:'market',weight:20},{value:'books',weight:20},{value:'herbs',weight:15},
+              {value:'temple',weight:5},{value:'elixir',weight:4},{value:'revival',weight:100/26},
+              {value:'mentor',weight:21-200/26},{value:'jewels',weight:10},{value:'relics',weight:5},
+              {value:'heavenly',weight:100/26}
           ]);
           const event={market:{title:'市集奇珍',desc:'微服行至繁華市集，侍衛暗中制止地痞勒索。獲救商旅願向皇帝出售一件江南珍寶。',options:[
-              makeInventoryEventOption('購買商旅珍寶（銀-300）',s=>grantInventoryItem({...s,treasury:s.treasury-300},drawInventoryItem(['imperial_silk','gold_hairpin','imperial_gold','jade_ruyi','night_pearl']),'微服・市集奇珍',300)),
+              makeInventoryEventOption('購買商旅珍寶（銀-300）',s=>grantInventoryItem({...s,treasury:s.treasury-300},drawInventoryItem([...IMPERIAL_ITEM_POOLS.MINISTER,...IMPERIAL_ITEM_POOLS.CONSORT]),'微服・市集奇珍',300)),
               makeInventoryEventOption('不購買，離開市集',s=>appendStateLog(s,'微服市集，未購買商旅珍寶。'))]},
           books:{title:'書肆尋寶',desc:'古舊書肆的老儒展示珍藏書卷，願出售一冊供宮中典藏。',options:[
-              makeInventoryEventOption('購買珍藏古籍（銀-200）',s=>grantInventoryItem({...s,treasury:s.treasury-200},drawInventoryItem(['primer','art_of_war']),'微服・書肆尋寶',200)),
+              makeInventoryEventOption('購買珍藏古籍（銀-200）',s=>grantInventoryItem({...s,treasury:s.treasury-200},drawInventoryItem('CULTIVATION'),'微服・書肆尋寶',200)),
               makeInventoryEventOption('勉勵老儒，免費離開',s=>appendStateLog(s,'微服書肆，勉勵老儒後離開。'))]},
           herbs:{title:'深山採藥',desc:'採藥老人引導皇帝入山辨識藥草，眾人在山林中尋得一株人參。',options:[
-              makeInventoryEventOption('協助採藥，收下藥材',s=>grantInventoryItem(s,drawInventoryItem(['ginseng','century_ginseng']),'微服・深山採藥')),
+              makeInventoryEventOption('協助採藥，收下藥材',s=>grantInventoryItem(s,drawInventoryItem('HEALTH'),'微服・深山採藥')),
               makeInventoryEventOption('留下藥材救助山村（民心+3）',s=>appendStateLog({...s,stability:s.stability+3},'留下深山藥材供山村使用，民心+3。'))]},
           temple:{title:'古寺藏經',desc:'古寺住持開啟封存多年的藏經閣，願將一卷治世秘典或名將兵書託付皇帝。',options:[
-              makeInventoryEventOption('接受住持贈書',s=>grantInventoryItem(s,drawInventoryItem(['rule_classic','wumu_book']),'微服・古寺藏經')),
+              makeInventoryEventOption('接受住持贈書',s=>grantInventoryItem(s,drawInventoryItem('CULTIVATION'),'微服・古寺藏經')),
               makeInventoryEventOption('捐助寺院（銀-300、民心+5）',s=>appendStateLog({...s,treasury:s.treasury-300,stability:s.stability+5},'捐助古寺，民心+5。'))]},
           elixir:{title:'奇方秘藥',desc:'隱居名醫展示宮廷失傳秘方，尚需資金完成最後一道製程。',options:[
               makeInventoryEventOption('資助完成秘藥（銀-500）',s=>grantInventoryItem({...s,treasury:s.treasury-500},'palace_elixir','微服・奇方秘藥',500)),
               makeInventoryEventOption('留下藥材救助百姓（民心+8）',s=>appendStateLog({...s,stability:s.stability+8},'留下藥材救助百姓，民心+8。'))]},
           revival:{title:'異人獻丹',desc:'白髮道人獻上九轉還魂丹，稱可在生死一線間救回一人。',options:[
               makeInventoryEventOption('收下還魂丹',s=>grantInventoryItem(s,'revival_pill','微服・異人獻丹')),
-              makeInventoryEventOption('謝絕仙丹',s=>appendStateLog(s,'謝絕異人所獻還魂丹。'))]}}[key];
-          event.options=event.options.map(option=>({...option,disabled:/銀-300/.test(option.text)&&state.treasury<300||/銀-200/.test(option.text)&&state.treasury<200||/銀-500/.test(option.text)&&state.treasury<500}));
+              makeInventoryEventOption('謝絕仙丹',s=>appendStateLog(s,'謝絕異人所獻還魂丹。'))]},
+          mentor:{title:'名師訪賢',desc:'微服途中遇見願為宮中講學的名師，隨行官員請示是否延聘。',options:[
+              makeInventoryEventOption('敬聘名師，收下手札（銀-1200）',s=>grantInventoryItem({...s,treasury:s.treasury-1200},drawInventoryItem('MENTOR'),'微服・名師訪賢',1200)),
+              makeInventoryEventOption('禮送名師',s=>appendStateLog(s,'禮送名師，未延聘入宮。'))]},
+          jewels:{title:'江南珠寶',desc:'江南商人展示精製珠寶，請皇帝挑選一件入庫。',options:[
+              makeInventoryEventOption('付銀選購珠寶（銀-800）',s=>grantInventoryItem({...s,treasury:s.treasury-800},drawInventoryItem('CONSORT'),'微服・江南珠寶',800)),
+              makeInventoryEventOption('不購買',s=>appendStateLog(s,'離開江南珠寶攤。'))]},
+          relics:{title:'名臣遺珍',desc:'地方士紳呈報名臣遺物，盼朝廷修護收藏。',options:[
+              makeInventoryEventOption('撥銀修護並收納（銀-800）',s=>grantInventoryItem({...s,treasury:s.treasury-800},drawInventoryItem('MINISTER'),'微服・名臣遺珍',800)),
+              makeInventoryEventOption('留予地方保存',s=>appendStateLog(s,'名臣遺珍留予地方保存。'))]},
+          heavenly:{title:'天書現世',desc:'異人呈出文武天書，護送入宮需要妥善安排。',options:[
+              makeInventoryEventOption('護送天書入庫（銀-1500）',s=>grantInventoryItem({...s,treasury:s.treasury-1500},'civil_martial_heavenly_book','微服・天書現世',1500)),
+              makeInventoryEventOption('婉拒天書',s=>appendStateLog(s,'婉拒天書。'))]}}[key];
+          event.options=event.options.map(option=>{const cost=Number(option.text.match(/銀-(\d+)/)?.[1]||0);
+              return {...option,disabled:cost>Number(state.treasury||0)};});
           return event;
       };
       const directCourtItemOption = (text,effect) => ({text,effect:s=>({...effect(s),_courtOutcome:{kind:'direct',success:true,label:text.split('（')[0]}})});
@@ -211,20 +519,24 @@
               directCourtItemOption('抄錄兵書送回邊關',s=>appendStateLog(s,'命人抄錄兵書送回邊關。'))]}}[key];
       };
       const generateDynamicEvent = state => {
-          if(Math.random()>=.10)return null;
-          const key=weightedChoice([{value:'tribute',weight:10},{value:'books',weight:3},{value:'medicine',weight:3},{value:'revival',weight:1}]);
+          if(Math.random()>=.15)return null;
+          const key=weightedChoice([{value:'tribute',weight:235/408},{value:'books',weight:47/272},
+              {value:'medicine',weight:47/272},{value:'revival',weight:2/51},{value:'heavenly',weight:2/51}]);
           const data={tribute:{title:'各省歲貢',description:'歲末各省督撫遣使進京，呈獻錦緞、金簪與金錠。',options:[
-              {text:'收納貢品，入皇家庫藏',effect:s=>grantInventoryItem(s,drawInventoryItem(['imperial_silk','gold_hairpin','imperial_gold']),'年度・各省歲貢')},
+              {text:'收納貢品，入皇家庫藏',effect:s=>grantInventoryItem(s,drawInventoryItem([...IMPERIAL_ITEM_POOLS.MINISTER,...IMPERIAL_ITEM_POOLS.CONSORT]),'年度・各省歲貢')},
               {text:'命戶部將貢品折銀（銀+300）',effect:s=>appendStateLog({...s,treasury:s.treasury+300},'各省歲貢折銀，國庫+300。')}]},
           books:{title:'民間古籍出世',description:'江南書院發現塵封典籍，請朝廷裁決收藏或刊印。',options:[
-              {text:'收歸皇家藏書閣',effect:s=>grantInventoryItem(s,drawInventoryItem(['primer','rule_classic']),'年度・民間古籍出世')},
+              {text:'收歸皇家藏書閣',effect:s=>grantInventoryItem(s,drawInventoryItem('CULTIVATION'),'年度・民間古籍出世')},
               {text:'刊印廣布天下（民心+5）',effect:s=>appendStateLog({...s,stability:s.stability+5},'刊印民間古籍，民心+5。')}]},
           medicine:{title:'名醫進京',description:'各地名醫奉召入京，呈獻珍貴人參及宮廷失傳秘方。',options:[
-              {text:'撥銀資助，進獻珍藥（銀-400）',disabled:state.treasury<400,effect:s=>grantInventoryItem({...s,treasury:s.treasury-400},drawInventoryItem(['ginseng','century_ginseng','palace_elixir']),'年度・名醫進京',400)},
+              {text:'撥銀資助，進獻珍藥（銀-400）',disabled:state.treasury<400,effect:s=>grantInventoryItem({...s,treasury:s.treasury-400},drawInventoryItem('HEALTH'),'年度・名醫進京',400)},
               {text:'留藥救助百姓（民心+6）',effect:s=>appendStateLog({...s,stability:s.stability+6},'名醫留藥救助百姓，民心+6。')}]},
           revival:{title:'隱世高人入京',description:'白髮道人求見天子，獻上可在命懸一線時救回一人的九轉還魂丹。',options:[
               {text:'接受還魂丹，收入皇家秘庫',effect:s=>grantInventoryItem(s,'revival_pill','年度・隱世高人入京')},
-              {text:'婉拒丹藥',effect:s=>appendStateLog(s,'婉拒隱世高人所獻丹藥。')}]}}[key];
+              {text:'婉拒丹藥',effect:s=>appendStateLog(s,'婉拒隱世高人所獻丹藥。')}]},
+          heavenly:{title:'天降奇書',description:'宮中呈上一卷罕見文武天書，請旨收入皇家寶庫。',options:[
+              {text:'收入皇家寶庫',effect:s=>grantInventoryItem(s,'civil_martial_heavenly_book','年度・天降奇書')},
+              {text:'婉拒天書',effect:s=>appendStateLog(s,'婉拒天降奇書。')}]}}[key];
           return {id:royalNewId('annual_item'),...data};
       };
 
@@ -282,7 +594,7 @@
       // 太傅教導：資質與年齡決定總成長，出生時固定的天賦決定文武分配。
       const rollChildEducation = (child, random = Math.random) => {
           const age = Math.max(0, Math.floor(Number(child.age) || 0));
-          const aptitude = Math.max(0, Math.min(100, Number(child.aptitude) || 0));
+          const aptitude = Math.max(0, Number(child.aptitude) || 0);
           const ageMultiplier = age <= 3 ? 1.5 : age <= 7 ? 1.25 : age <= 11 ? 1 : 0.65;
           const total=Math.max(2,Math.round((3+Math.floor(aptitude/20)+Math.floor(random()*6))*ageMultiplier));
           const talent=getChildEducationTalent(child), meta=CHILD_TALENTS[talent];
@@ -326,10 +638,10 @@
       );
       const createRoyalChildMinister = (state, child) => ({
           id:royalNewId('royal_minister'),name:`${child.gender==='male'?'皇子':'公主'} ${child.name}`,
-          gender:child.gender,isRoyalChild:true,royalChildId:child.id,
+          gender:child.gender,isRoyalChild:true,royalChildId:child.id,motherId:child.motherId,
           royalId:child.royalId||royalIdOf(child,state),age:Math.floor(Number(child.age)||16),
           civil:Math.round(Number(child.civil)||15),military:Math.round(Number(child.military)||15),
-          loyalty:100,aptitude:Math.max(0,Math.min(100,Math.round(Number(child.aptitude)||0))),
+          loyalty:100,aptitude:Math.max(0,Math.round(Number(child.aptitude)||0)),
           educationTalent:getChildEducationTalent(child),
           avatar:child.gender==='male'?'🐲':'👸',recruitedYear:state.dynastyYear||state.year,postHistory:[]
       });
@@ -379,6 +691,9 @@
           aptitude: Math.round(Number(child.aptitude) || 0), educationTalent:getChildEducationTalent(child),
           academyCivilFraction:Math.max(0,Number(child.academyCivilFraction)||0),
           academyMilitaryFraction:Math.max(0,Number(child.academyMilitaryFraction)||0),
+          itemTeacherUntilYear:Number(child.itemTeacherUntilYear)||0,
+          horseBattleCharges:Number(child.horseBattleCharges)||0,
+          itemPermanentGains:child.itemPermanentGains||{},
           fatherId: child.fatherId !== undefined ? child.fatherId : fallbackFather,
           motherId: child.motherId ?? null,
           generation: child.generation ?? null,
@@ -438,6 +753,9 @@
               educationTalent:state.educationTalent||prevRuler.educationTalent||inferChildEducationTalent(state),
               academyCivilFraction:Math.max(0,Number(state.academyCivilFraction)||0),
               academyMilitaryFraction:Math.max(0,Number(state.academyMilitaryFraction)||0),
+              itemTeacherUntilYear:Number(state.itemTeacherUntilYear)||0,
+              horseBattleCharges:Number(state.horseBattleCharges)||0,
+              itemPermanentGains:state.itemPermanentGains||{},
               reignStatus: 'current'
           });
           // 舊版本已封存的先帝資料能重建帝王紀錄，但沒有的親緣資料不補猜。
@@ -487,13 +805,13 @@
           const validMinisterIds=new Set((state.ministers||[]).map(minister=>String(minister.id)));
           const autoAppointmentIdleIds=[...new Set((state.autoAppointmentIdleIds||[]).map(String).filter(id=>validMinisterIds.has(id)))];
           const bulkAppointmentScope={primeMinister:true,revenueMinister:true,warMinister:true,provinceGovernor:true,provinceMagistrate:true,...(state.bulkAppointmentScope||{})};
-          return withLeaderboardPeaks({...state, currentEmperorId: emperorId,
+          return withLeaderboardPeaks(migrateImperialFixedRewards({...state, currentEmperorId: emperorId,
               ministers:(state.ministers||[]).map(withMinisterEducationTalent),
               royalFamily: Array.from(existing.values()), emperorHistory: history, childrenList, crownPrinceId,
               autoAppointmentIdleIds,bulkAppointmentScope,
               dynastyId: state.dynastyId || `dynasty_${(state.gameId || emperorId)}`,
               accessionAge: Number.isFinite(Number(state.accessionAge)) ? Number(state.accessionAge) :
-                  Math.max(0, (Number(state.age) || 16) - Math.max(0, (Number(state.year) || 1) - 1))});
+                  Math.max(0, (Number(state.age) || 16) - Math.max(0, (Number(state.year) || 1) - 1))}));
       };
       const findRoyalRelationship = (person, state, byId) => {
           if (String(person.id) === String(state.currentEmperorId)) return {label: '現任皇帝', kind: 'emperor', extra: 0, priority: -1};
@@ -739,8 +1057,8 @@
       });
 
       const DEFAULT_PROVINCES = [
-        { id: 1, name: '直隸', development: 40, officials: [null, null] },
-        { id: 2, name: '江南', development: 50, officials: [null, null] },
+        { id: 1, name: '京師', development: 40, officials: [null, null] },
+        { id: 2, name: '江寧', development: 50, officials: [null, null] },
       ];
 
       const CONSORT_RANKS = ['皇后', '皇貴妃', '貴妃', '妃', '嬪', '貴人', '常在', '答應'];

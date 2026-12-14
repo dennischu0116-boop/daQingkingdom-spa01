@@ -1,6 +1,6 @@
       const qingCloudGas = (method, ...args) => new Promise((resolve, reject) => {
           if (typeof google === 'undefined' || !google.script?.run) {
-              reject(new Error('Firebase 相容資料層尚未載入。'));
+              reject(new Error('雲端功能只能在正式的 Google Apps Script 網頁中使用。'));
               return;
           }
           const runner = google.script.run
@@ -145,7 +145,7 @@
                               <label className="block text-xs font-bold text-yellow-200 mb-2">戰爭規則（登基後永久鎖定）</label>
                               <div className="grid grid-cols-2 gap-2">
                                   <button type="button" onClick={()=>setCampaignVersion(CAMPAIGN_RULES_VERSION)} className={`rounded-lg border-2 p-3 text-left ${campaignVersion===CAMPAIGN_RULES_VERSION?'border-emerald-300 bg-emerald-800/55':'border-stone-600 bg-stone-900/40'}`}><b className="block">🗺️ 新版25關戰役制</b><span className="text-[11px] text-amber-100/75">分段進攻、情報與前線反攻</span></button>
-                                  <button type="button" onClick={()=>setCampaignVersion(0)} className={`rounded-lg border-2 p-3 text-left ${campaignVersion===0?'border-sky-300 bg-sky-900/55':'border-stone-600 bg-stone-900/40'}`}><b className="block">⚔️ 經典10國單戰制</b><span className="text-[11px] text-amber-100/75">一戰攻下一國，供比較測試</span></button>
+                                  <button type="button" onClick={()=>setCampaignVersion(0)} className={`rounded-lg border-2 p-3 text-left ${campaignVersion===0?'border-sky-300 bg-sky-900/55':'border-stone-600 bg-stone-900/40'}`}><b className="block">⚔️ 經典10區單戰制</b><span className="text-[11px] text-amber-100/75">每區一戰，直接取得城市</span></button>
                               </div>
                           </div>
                           {gameMode==='challenge'&&<div className="start-challenge-panel rounded-xl border-2 border-red-400/70 bg-stone-950/55 p-3">
@@ -186,44 +186,39 @@
           );
       };
 
-      const SystemSettingsModal = ({ onClose, onSave, onLoad, onExport, onDownload, onImport, onRestart, onReplayOpening, onAvatarChange, emperorAvatar, emperorAvatarAssets, autoSaveStatus, isGameStarted, preferences, setPreferences, preferenceGame, gameState }) => (
-          <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[85] p-4 animate-in fade-in">
-              <div className="bg-stone-100 rounded-xl border-4 border-amber-600 shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5">
-                  <div className="screen-modal-header flex items-center justify-between gap-3 mb-2">
-                      <h3 className="text-2xl font-bold text-red-950 font-serif">⚙ 系統設定・存檔管理</h3>
-                      <button onClick={onClose} className="px-3 py-1 rounded bg-stone-200 text-stone-700 font-bold">關閉</button>
+      const SystemSettingsModal = ({ onClose, onSave, onLoad, onExport, onDownload, onImport, onRestart, onReplayOpening, onAvatarChange, emperorAvatar, emperorAvatarAssets, autoSaveStatus, isGameStarted, preferences, setPreferences, preferenceGame, gameState }) => {
+          const [activeSettingsTab,setActiveSettingsTab]=useState('display');
+          const tabs=[['display','顯示'],['audio','音訊'],['notices','通知'],['saves','存檔與遊戲']];
+          return <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-2 sm:p-4 animate-in fade-in" role="dialog" aria-modal="true" aria-label="系統設定">
+              <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border-4 border-amber-600 bg-stone-100 shadow-2xl">
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-300 p-4">
+                      <h3 className="font-serif text-xl font-bold text-red-950 sm:text-2xl">⚙ 系統設定</h3>
+                      <button type="button" onClick={onClose} className="rounded bg-stone-200 px-3 py-2 font-bold text-stone-700">關閉</button>
                   </div>
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 mb-4 text-sm text-emerald-900">
-                      <b>即時存檔：{autoSaveStatus}</b>
-                      <div className="text-xs mt-1">遊戲進度會自動保存在目前瀏覽器；下載備份可另存到電腦或雲端。</div>
+                  <div role="tablist" aria-label="系統設定分頁" className="flex shrink-0 gap-1 overflow-x-auto border-b border-stone-300 bg-white px-3 pt-2">
+                      {tabs.map(([key,label])=><button key={key} type="button" role="tab" aria-selected={activeSettingsTab===key} onClick={()=>setActiveSettingsTab(key)} className={`shrink-0 rounded-t px-4 py-2 text-sm font-bold ${activeSettingsTab===key?'bg-red-900 text-white':'text-stone-700 hover:bg-stone-100'}`}>{label}</button>)}
                   </div>
-                  <PlayerPreferenceControls preferences={preferences} setPreferences={setPreferences} gameState={preferenceGame}/>
-                  {isGameStarted&&<button onClick={onReplayOpening} className="mb-4 w-full rounded-lg border border-amber-500 bg-amber-100 p-3 font-bold text-amber-950">🎬 重播開局動畫</button>}
-                  {isGameStarted&&<div className="rounded-lg border-2 border-amber-300 bg-amber-50 p-3 mb-4 text-sm text-red-950">
-                      <div className="flex justify-between gap-2"><b>⚔️ 戰爭規則</b><b>{campaignRulesLabel(gameState)}</b></div>
-                      <p className="text-xs mt-1">此規則已在登基時鎖定，繼位與讀取存檔後仍持續生效。</p>
-                  </div>}
-                  {isGameStarted&&gameState?.gameMode==='challenge'&&<div className="rounded-lg border-2 border-red-300 bg-red-50 p-3 mb-4 text-sm text-red-950">
-                      <div className="flex justify-between gap-2"><b>🔥 挑戰模式・{challengeTierOf(gameState.challengePoints).label}</b><b>{gameState.challengePoints}分</b></div>
-                      <p className="text-xs mt-1 mb-2">挑戰條件已在登基時鎖定，繼位與讀取存檔後仍持續生效。</p>
-                      <ul className="text-xs list-disc pl-5 space-y-1">{challengeSummary(gameState).map(text=><li key={text}>{text}</li>)}</ul>
-                  </div>}
-                  {isGameStarted&&<div className="mb-4"><EmperorAvatarSelector avatar={emperorAvatar} assets={emperorAvatarAssets} onChange={onAvatarChange}/></div>}
-                  <div className="grid grid-cols-2 gap-2">
-                      <button disabled={!isGameStarted} onClick={onSave} className="p-3 rounded bg-stone-700 text-white font-bold disabled:opacity-40">💾 立即存檔</button>
-                      <button onClick={onLoad} className="p-3 rounded bg-stone-700 text-white font-bold">📂 讀取本機存檔</button>
-                      <button disabled={!isGameStarted} onClick={onExport} className="p-3 rounded bg-stone-700 text-white font-bold disabled:opacity-40">📋 複製存檔代碼</button>
-                      <button disabled={!isGameStarted} onClick={onDownload} className="p-3 rounded bg-indigo-700 text-white font-bold disabled:opacity-40">📄 下載備份</button>
-                      <button onClick={onImport} className="col-span-2 p-3 rounded bg-blue-800 text-white font-bold">📥 導入存檔（TXT／JSON／代碼）</button>
-                  </div>
-                  <div className="mt-4 border-t border-stone-300 pt-4">
-                      <div className="font-bold text-red-900 mb-1">重新開始新遊戲</div>
-                      <p className="text-xs text-stone-600 mb-3">清除目前王朝、成就與本機進度；雲端排行榜舊紀錄不會刪除，新遊戲會使用全新的遊戲編號。</p>
-                      <button disabled={!isGameStarted} onClick={onRestart} className="w-full p-3 rounded bg-red-900 text-white font-bold disabled:opacity-40">🆕 重新開始新遊戲</button>
+                  <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+                      {activeSettingsTab!=='saves'&&<PlayerPreferenceControls preferences={preferences} setPreferences={setPreferences} gameState={preferenceGame} section={activeSettingsTab}/>}
+                      {activeSettingsTab==='saves'&&<div className="space-y-4">
+                          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"><b>即時存檔：{autoSaveStatus}</b><p className="mt-1 text-xs">遊戲進度會自動保存在目前瀏覽器；下載備份可另存到電腦或雲端。</p></div>
+                          {isGameStarted&&<button onClick={onReplayOpening} className="w-full rounded-lg border border-amber-500 bg-amber-100 p-3 font-bold text-amber-950">🎬 重播開局動畫</button>}
+                          {isGameStarted&&<div className="rounded-lg border-2 border-amber-300 bg-amber-50 p-3 text-sm text-red-950"><div className="flex justify-between gap-2"><b>⚔️ 戰爭規則</b><b>{campaignRulesLabel(gameState)}</b></div><p className="mt-1 text-xs">此規則已在登基時鎖定，繼位與讀取存檔後仍持續生效。</p></div>}
+                          {isGameStarted&&gameState?.gameMode==='challenge'&&<div className="rounded-lg border-2 border-red-300 bg-red-50 p-3 text-sm text-red-950"><div className="flex justify-between gap-2"><b>🔥 挑戰模式・{challengeTierOf(gameState.challengePoints).label}</b><b>{gameState.challengePoints}分</b></div><p className="mb-2 mt-1 text-xs">挑戰條件已在登基時鎖定，繼位與讀取存檔後仍持續生效。</p><ul className="list-disc space-y-1 pl-5 text-xs">{challengeSummary(gameState).map(text=><li key={text}>{text}</li>)}</ul></div>}
+                          {isGameStarted&&<EmperorAvatarSelector avatar={emperorAvatar} assets={emperorAvatarAssets} onChange={onAvatarChange}/>}
+                          <div className="grid grid-cols-2 gap-2">
+                              <button disabled={!isGameStarted} onClick={onSave} className="rounded bg-stone-700 p-3 font-bold text-white disabled:opacity-40">💾 立即存檔</button>
+                              <button onClick={onLoad} className="rounded bg-stone-700 p-3 font-bold text-white">📂 讀取本機存檔</button>
+                              <button disabled={!isGameStarted} onClick={onExport} className="rounded bg-stone-700 p-3 font-bold text-white disabled:opacity-40">📋 複製存檔代碼</button>
+                              <button disabled={!isGameStarted} onClick={onDownload} className="rounded bg-indigo-700 p-3 font-bold text-white disabled:opacity-40">📄 下載備份</button>
+                              <button onClick={onImport} className="col-span-2 rounded bg-blue-800 p-3 font-bold text-white">📥 導入存檔（TXT／JSON／代碼）</button>
+                          </div>
+                          <div className="border-t border-stone-300 pt-4"><b className="text-red-900">重新開始新遊戲</b><p className="mb-3 mt-1 text-xs text-stone-600">清除目前王朝、成就與本機進度；雲端排行榜舊紀錄不會刪除，新遊戲會使用全新的遊戲編號。</p><button disabled={!isGameStarted} onClick={onRestart} className="w-full rounded bg-red-900 p-3 font-bold text-white disabled:opacity-40">🆕 重新開始新遊戲</button></div>
+                      </div>}
                   </div>
               </div>
-          </div>
-      );
+          </div>;
+      };
 
       const RestartConfirmModal = ({ onCancel, onConfirm, onLocal, cloudSlot }) => (
           <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[95] p-4 animate-in fade-in">
@@ -331,10 +326,18 @@
 
       // 自動存檔：同步寫入同一瀏覽器的 localStorage，不依賴 Google Drive。
       const QING_SAVE_KEY = 'qing_saveData';
+      const expeditionUnknownLocalSave=()=>{
+          try{const text=localStorage.getItem(QING_SAVE_KEY);return !!text&&expeditionHasUnsupportedVersion(JSON.parse(text)?.gameState);}
+          catch(error){return false;}
+      };
+      const writeLocalGameSave=(text)=>{
+          if(expeditionUnknownLocalSave())throw new Error('本機存檔含較新版本的遠征資料，請以支援該版本的遊戲開啟；原檔未覆寫。');
+          localStorage.setItem(QING_SAVE_KEY,text);
+      };
       const cleanGameStateForSave = (state) => {
           const { logsAdd: _unused, ...rest } = normalizeTerritoryState(state);
           // 相容舊版圖片存檔：避免把龐大的 base64 圖片再度存入。
-          return normalizeChallengeState(normalizeCampaignState(normalizeEmperorAvatarState({
+          const normalized=normalizeExpeditionState(normalizeChallengeState(normalizeCampaignState(normalizeEmperorAvatarState({
               ...rest,
               ministers: (rest.ministers || []).map(m => ({...m, avatar: typeof m.avatar === 'string' && m.avatar.startsWith('data:') ? '👤' : m.avatar})),
               consorts: (rest.consorts || []).map(c => ({...c, avatar: typeof c.avatar === 'string' && c.avatar.startsWith('data:') ? '🌸' : c.avatar})),
@@ -343,12 +346,13 @@
                   consorts: (record.consorts || []).map(c => ({...c, avatar: typeof c.avatar === 'string' && c.avatar.startsWith('data:') ? '🌸' : c.avatar}))
               })),
               childrenList: (rest.childrenList || []).map(c => ({...c, avatar: typeof c.avatar === 'string' && c.avatar.startsWith('data:') ? '👤' : c.avatar}))
-          })));
+          }))));
+          return {...normalized,dynastyRanking:dynastyLeaderboardOf(normalized)};
       };
       // 官職空缺清單：只統計需要正式任命的中央三職與各省總督、巡撫。
       // 兵部戰時主將、副將、軍師屬臨時出征配置，不納入常設官職空缺總數。
 
-      // 父層更新時保持輸入元件掛載，讓瀏覽器自行維護輸入法組字緩衝。
+      // Keep the input mounted during parent updates and let the browser own the IME buffer.
       const GameDialogModal = ({dialog,onResolve}) => {
           const input=useRef(null);
           const composing=useRef(false);
@@ -363,7 +367,7 @@
               const native=event.nativeEvent;
               if(composing.current||native?.isComposing||event.keyCode===229||native?.keyCode===229)return;
               event.preventDefault();
-              // 部分鍵盤會在組字結束後立即送出候選字的 Enter，需避免誤觸確認。
+              // Some keyboards dispatch the candidate Enter just after compositionend.
               if(event.timeStamp-lastCompositionEnd.current<40)return;
               submit();
           };

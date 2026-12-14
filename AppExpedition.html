@@ -1,0 +1,224 @@
+        const ExpeditionView=()=>{
+            const state=normalizeExpeditionState(gameState).expedition;
+            const countries=EXPEDITION_COUNTRIES;
+            const completed=countries.reduce((sum,country)=>sum+(state.A.countries[country.id]?.cleared||0),0);
+            const subjectCount=countries.filter(country=>state.A.countries[country.id]?.completionClaimed).length;
+            const country=expeditionACountry(expeditionCountryId);
+            const effectiveDeployment=mode=>{
+                if(expeditionDeployment.strategy==='custom'||mode==='C')return expeditionDeployment;
+                const target=WAR_DEPLOYMENT_STRATEGIES[expeditionDeployment.strategy]??95;
+                const quoteFor=troops=>mode==='A'?expeditionAQuote(gameState,country.id,{...expeditionDeployment,troops}):
+                    expeditionBQuote(gameState,{...expeditionDeployment,troops});
+                const recommended=warRecommendedTroops(gameState.army,quoteFor,target);
+                return {...expeditionDeployment,troops:recommended.troops};
+            };
+            const activeDeployment=effectiveDeployment(expeditionViewMode);
+            const quote=expeditionViewMode==='A'?expeditionAQuote(gameState,country.id,activeDeployment):null;
+            const bQuote=expeditionViewMode==='B'?expeditionBQuote(gameState,activeDeployment):null;
+            const cActive=state.C.active;
+            const cAvailable=expeditionCAvailableNodes(cActive);
+            const cSelected=cAvailable.find(node=>node.id===expeditionCSelectedNodeId)||cAvailable[0]||null;
+            const cQuote=expeditionViewMode==='C'&&cSelected?expeditionCQuote(gameState,cSelected.id):null;
+            const cEvent=cSelected?.kind==='event'?expeditionCEventById(cSelected.eventId):null;
+            const cOptions=cSelected?.kind==='supply'?[{label:'購買軍糧（銀-400、糧+30）',effect:{silver:-400,food:30}},{label:'搜集物資（糧+10、士氣-5）',effect:{food:10,morale:-5}}]:
+                cSelected?.kind==='rest'?[{label:'休整營地（糧-5、士氣+25）',effect:{food:-5,morale:25}}]:cEvent?.options||[];
+            const beginMode=mode=>{
+                if(!state.unlocked||!EXPEDITION_MODE_READY[mode])return;
+                const nextState=mode==='B'?expeditionBEnsureEnemy(gameState,Math.random()):gameState;
+                const prepared=expeditionPrepareDeployment(nextState,mode);
+                const deployment={...prepared.deployment};
+                if((mode==='A'||mode==='B')&&!deployment.troops)
+                    deployment.troops=expeditionRecommendedTroops(nextState,mode,expeditionCountryId,deployment).troops;
+                setExpeditionDeployment(deployment);setExpeditionViewMode(mode);
+                if(mode==='B')setGameState(nextState);
+                if(mode==='C')setExpeditionCSelectedNodeId(null);
+                if(prepared.notices.length)showMessage(prepared.notices.join(' '),'error');
+            };
+            const attack=async()=>{
+                if(expeditionSettlementRef.current||!quote?.canFight||quote.notices.length)return;
+                if(!await confirmLowEnergySpend(quote.energy,`遠征${country.name}`))return;
+                if(expeditionSettlementRef.current)return;
+                const latest=cloudLatestRef.current.gameState;
+                if(latest.gameId!==gameState.gameId||latest.expedition?.A?.countries?.[country.id]?.cleared!==quote.stage.index){showMessage('遠征進度已變動，請重新確認。','error');return;}
+                expeditionSettlementRef.current=true;
+                const battleId=royalNewId('expedition_a');
+                const settlement=expeditionASettle(latest,country.id,activeDeployment,battleId,[Math.random(),Math.random()]);
+                if(!settlement.result){expeditionSettlementRef.current=false;showMessage('部署或資源已變動，請重新確認。','error');return;}
+                const result=settlement.result;
+                setGameState(settlement.state);
+                const summary=result.won?result.completed?`征服${country.name}！該國成為藩屬國。`:`攻克${country.name}第${result.quote.stage.number}關，下一關已解鎖。`:
+                    result.outcome.kind==='draw'?`${country.name}第${result.quote.stage.number}關相持，進度不變。`:`${country.name}第${result.quote.stage.number}關戰敗，進度不變。`;
+                addLog(`【域外征服】${summary}損兵${result.damage}千，戰功+${result.merit}。`);
+                setCurrentEvent({id:`EXPEDITION_A_${battleId}`,title:result.outcome.label,description:summary,
+                    warResult:{key:result.outcome.key,kind:result.outcome.kind,label:result.outcome.label,summary,
+                        metrics:[{label:'關卡',value:`${country.name}・第${result.quote.stage.number}關`},{label:'勝率',value:`${result.quote.winRate}%`},
+                            {label:'投入兵力',value:`${result.quote.deployment.troops}千`},{label:'損兵',value:`-${result.damage}千`},
+                            {label:'銀兩支出',value:`-${result.quote.cost}兩`},{label:'銀兩獎勵',value:`+${result.rewardSilver}兩`},
+                            {label:'體力',value:`-${result.quote.energy}點`},{label:'民心',value:`${result.morale>=0?'+':''}${result.morale}點`},
+                            {label:'戰功',value:`+${result.merit}`}]},options:[{text:'朕知道了',effect:source=>source}]});
+                setCurrentView('MEMORIAL');playPalaceCue(result.outcome.kind);
+                setTimeout(()=>{expeditionSettlementRef.current=false;},500);
+            };
+            const attackB=async()=>{
+                if(expeditionSettlementRef.current||!bQuote?.canFight||bQuote.notices.length)return;
+                if(!await confirmLowEnergySpend(bQuote.energy,`無盡遠征第${bQuote.enemy.stage}關`))return;
+                if(expeditionSettlementRef.current)return;
+                const latest=cloudLatestRef.current.gameState;
+                if(latest.gameId!==gameState.gameId||latest.expedition?.B?.currentEnemy?.stage!==bQuote.enemy.stage){showMessage('敵軍資料已變動，請重新確認。','error');return;}
+                expeditionSettlementRef.current=true;
+                const battleId=royalNewId('expedition_b');
+                const settlement=expeditionBSettle(latest,activeDeployment,battleId,[Math.random(),Math.random(),Math.random()]);
+                if(!settlement.result){expeditionSettlementRef.current=false;showMessage('部署或資源已變動，請重新確認。','error');return;}
+                const result=settlement.result;
+                setGameState(settlement.state);
+                const summary=result.won?`突破無盡遠征第${result.quote.enemy.stage}關${result.milestone?'，領取里程碑獎勵':''}！`:
+                    result.outcome.kind==='draw'?`第${result.quote.enemy.stage}關相持，敵軍保持不變。`:`第${result.quote.enemy.stage}關戰敗，敵軍保持不變。`;
+                addLog(`【無盡遠征】${summary}損兵${result.damage}千，戰功+${result.merit}。`);
+                setCurrentEvent({id:`EXPEDITION_B_${battleId}`,title:result.outcome.label,description:summary,
+                    warResult:{key:result.outcome.key,kind:result.outcome.kind,label:result.outcome.label,summary,
+                        metrics:[{label:'關卡',value:`第${result.quote.enemy.stage}關・${result.quote.country.name}`},{label:'勝率',value:`${result.quote.winRate}%`},
+                            {label:'投入兵力',value:`${result.quote.deployment.troops}千`},{label:'損兵',value:`-${result.damage}千`},
+                            {label:'銀兩支出',value:`-${result.quote.cost}兩`},{label:'銀兩獎勵',value:`+${result.rewardSilver}兩`},
+                            {label:'民心',value:`${result.morale>=0?'+':''}${result.morale}點`},{label:'戰功',value:`+${result.merit}`}]},
+                    options:[{text:'朕知道了',effect:source=>source}]});
+                setCurrentView('MEMORIAL');playPalaceCue(result.outcome.kind);
+                setTimeout(()=>{expeditionSettlementRef.current=false;},500);
+            };
+            const startC=async()=>{
+                if(expeditionSettlementRef.current||cActive)return;
+                const min=EXPEDITION_BALANCE.C[expeditionCSize].minSilver;
+                if(expeditionDeployment.troops<=0||expeditionCWarChest<min||expeditionCWarChest>gameState.treasury){showMessage(`請投入兵力及至少 ${min} 兩軍費。`,'error');return;}
+                if(!await requestGameConfirm(`本次將預留 ${expeditionDeployment.troops} 千兵力及 ${expeditionCWarChest} 兩軍費。戰役期間武將鎖定；剩餘資源結束時返還。`,{title:'確認遠征軍部署',danger:false,confirmLabel:'率軍出征'}))return;
+                if(expeditionSettlementRef.current)return;
+                expeditionSettlementRef.current=true;
+                const latest=cloudLatestRef.current.gameState;
+                const started=expeditionCStart(latest,expeditionCSize,expeditionDeployment,expeditionCWarChest,
+                    Math.floor(Math.random()*4294967296),royalNewId('expedition_c'));
+                if(started.result){setGameState(started.state);addLog(`【隨機戰役】出征${expeditionCSize==='small'?'小型':expeditionCSize==='medium'?'中型':'大型'}戰役，預留軍力${expeditionDeployment.troops}千、軍費${expeditionCWarChest}兩。`);}
+                else showMessage('兵力、軍費、官員或年度行軍額度已變動，請重新確認。','error');
+                setTimeout(()=>{expeditionSettlementRef.current=false;},300);
+            };
+            const resolveC=(node,choiceIndex)=>{
+                if(expeditionSettlementRef.current||!node)return;
+                expeditionSettlementRef.current=true;
+                const result=expeditionCResolveNode(gameState,node.id,choiceIndex,royalNewId('c_action'));
+                if(result.result){setGameState(result.state);setExpeditionCSelectedNodeId(null);
+                    addLog(`【隨機戰役】${node.kind==='event'?expeditionCEventById(node.eventId)?.title:node.kind==='supply'?'補給據點':'休整營地'}：${result.result.label||'戰役結束'}。`);
+                    showMessage(result.result.status?`戰役結束：${result.result.status}，獲得戰功${result.result.merit}。`:'本節點已完成。','success');
+                }else showMessage('軍費或行軍額度不足，無法執行此選項。','error');
+                setTimeout(()=>{expeditionSettlementRef.current=false;},300);
+            };
+            const attackC=()=>{
+                if(expeditionSettlementRef.current||!cQuote?.canFight)return;
+                expeditionSettlementRef.current=true;
+                const settlement=expeditionCBattle(gameState,cSelected.id,royalNewId('c_battle'),[Math.random(),Math.random()]);
+                if(!settlement.result){expeditionSettlementRef.current=false;showMessage('軍費、糧草或行軍額度不足，無法交戰。','error');return;}
+                setGameState(settlement.state);setExpeditionCSelectedNodeId(null);
+                const result=settlement.result,summary=result.finished?
+                    `戰役結束：${result.finished.status}，返還軍力${result.finished.returnedTroops}千、軍費${result.finished.returnedSilver}兩，結算戰功${result.finished.merit}。`:
+                    result.outcome.kind==='win'?`攻克${result.node.kind==='boss'?'最終首領':'遠征節點'}，可繼續行軍。`:'此節點尚未突破，可再次挑戰或撤軍。';
+                addLog(`【隨機戰役】${summary}損兵${result.damage}千。`);
+                setCurrentEvent({id:`EXPEDITION_C_${Date.now()}`,title:result.outcome.label,description:summary,
+                    warResult:{key:result.outcome.key,kind:result.outcome.kind,label:result.outcome.label,summary,
+                        metrics:[{label:'節點',value:result.node.kind==='boss'?'最終首領':result.node.kind==='elite'?'精英戰鬥':'普通戰鬥'},
+                            {label:'損兵',value:`-${result.damage}千`},{label:'傷兵',value:`+${result.injured}千`},
+                            {label:'軍糧',value:`${result.food}`},{label:'士氣',value:`${result.morale}`},
+                            {label:'軍費支出',value:`-${result.cost}兩`},{label:'本戰戰功',value:`+${result.merit}`}]},
+                    options:[{text:'朕知道了',effect:source=>source}]});
+                setCurrentView('MEMORIAL');playPalaceCue(result.outcome.kind);
+                setTimeout(()=>{expeditionSettlementRef.current=false;},500);
+            };
+            const withdrawC=async()=>{
+                if(!cActive||expeditionSettlementRef.current)return;
+                if(!await requestGameConfirm(`主動撤軍會保留本次已得戰功的 80%，返還剩餘軍費及存活兵力。確定撤軍？`,{title:'確認撤軍',danger:false,confirmLabel:'撤軍'}))return;
+                if(expeditionSettlementRef.current)return;
+                expeditionSettlementRef.current=true;
+                const finished=expeditionCFinish(cloudLatestRef.current.gameState,'voluntary');
+                if(finished.result){setGameState(finished.state);setExpeditionCSelectedNodeId(null);
+                    addLog(`【隨機戰役】主動撤軍，返還軍力${finished.result.returnedTroops}千、軍費${finished.result.returnedSilver}兩；戰功+${finished.result.merit}。`);
+                }else showMessage('戰役已結束或資料已變動。','error');
+                setTimeout(()=>{expeditionSettlementRef.current=false;},300);
+            };
+            const localIds=new Set((gameState.provinces||[]).flatMap(province=>province.officials||[]).filter(Boolean).map(String));
+            const occupiedIds=new Set((gameState.pendingBattleLines||[]).flatMap(line=>['commanderId','viceId','strategistId'].map(role=>line[role])).filter(Boolean).map(String));
+            const eligible=(gameState.ministers||[]).filter(person=>person.alive!==false&&!person.dead&&!localIds.has(String(person.id))&&!occupiedIds.has(String(person.id)));
+            const deploymentRoles=<div className="mt-3 grid gap-3 sm:grid-cols-3">{[['commanderId','主將'],['viceId','副將'],['strategistId','軍師']].map(([key,label])=><label key={key} className="text-sm font-bold">{label}<select value={expeditionDeployment[key]??''} onChange={event=>setExpeditionDeployment(previous=>{
+                const selected=event.target.value||null;
+                const next={...previous,[key]:selected};
+                if(selected)for(const other of ['commanderId','viceId','strategistId'])if(other!==key&&String(next[other])===String(selected))next[other]=null;
+                return next;
+            })} className="mt-1 w-full rounded border p-2"><option value="">無</option>{eligible.filter(person=>String(person.id)===String(expeditionDeployment[key])||
+                ['commanderId','viceId','strategistId'].every(other=>other===key||String(expeditionDeployment[other])!==String(person.id)))
+                .sort((a,b)=>compareWarRoleCandidates(a,b,key))
+                .map(person=><option key={person.id} value={person.id}>{person.name}・文{person.civil}／武{person.military}</option>)}</select></label>)}</div>;
+            const troopInput=mode=><div className="mt-4 space-y-2"><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[
+                ['elite','精兵・70%'],['balanced','穩健・85%'],['maximum','全力・95%'],['custom','自訂兵力']
+            ].map(([key,label])=><button key={key} type="button" aria-pressed={expeditionDeployment.strategy===key}
+                onClick={()=>setExpeditionDeployment(previous=>({...previous,strategy:key,troops:key==='custom'?activeDeployment.troops:previous.troops}))}
+                className={`rounded border p-2 text-sm font-bold ${expeditionDeployment.strategy===key?'border-red-900 bg-red-900 text-white':'border-stone-300 bg-white'}`}>{label}</button>)}</div>
+                {expeditionDeployment.strategy==='custom'&&<label className="block text-sm font-bold">投入兵力（千）<input type="number" min="0" max={gameState.army} value={expeditionDeployment.troops}
+                    onChange={event=>setExpeditionDeployment(previous=>({...previous,troops:Math.max(0,Math.floor(Number(event.target.value)||0))}))}
+                    className="mt-1 w-full rounded border p-2"/></label>}
+                <p className="rounded bg-stone-100 p-2 text-sm">國內可用軍力 {gameState.army} 千・本次投入 {activeDeployment.troops} 千。自動策略選擇達標的最低兵力；達不到目標時取目前最高可達勝率。戰後只扣實際損兵。</p>
+                {expeditionDeployment.strategy==='custom'&&activeDeployment.troops>expeditionRecommendedTroops(gameState,mode,expeditionCountryId,expeditionDeployment).troops&&
+                    <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs">目前投入超過最高勝率所需兵力，可能增加軍費與傷亡。</p>}
+            </div>;
+            return <div className="h-full overflow-y-auto bg-stone-100"><ResourceBar/><div className="mx-auto max-w-5xl p-3 sm:p-6">
+                <button onClick={()=>expeditionViewMode==='home'?setCurrentView('THRONE'):setExpeditionViewMode('home')} className="screen-page-return mb-4 font-bold">← {expeditionViewMode==='home'?'返回朝堂':'返回遠征司'}</button>
+                <h2 className="text-center font-serif text-2xl font-bold text-red-950">兵部・遠征司{expeditionViewMode==='A'?'・域外征服':''}</h2>
+                {expeditionViewMode==='home'?<>
+                    <div className="mt-4 grid grid-cols-2 gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-center text-sm sm:grid-cols-4"><div>藩屬國<b className="block text-xl">{subjectCount}</b></div><div>域外進度<b className="block text-xl">{completed}／{countries.reduce((sum,item)=>sum+item.stageCount,0)}</b></div><div>無盡最高<b className="block text-xl">{state.B.highestCleared}</b></div><div>累計戰功<b className="block text-xl">{Object.values(state.warMerit).reduce((a,b)=>a+b,0)}</b></div></div>
+                    {!state.unlocked&&<p role="status" className="mt-3 rounded border border-amber-400 bg-white p-3">平定原有全部區域並完成一統後解鎖遠征；舊存檔已一統天下也會自動解鎖。</p>}
+                    <div className="mt-4 grid gap-3 md:grid-cols-3">{[['A','🏯 域外征服',`${completed}／${countries.reduce((sum,item)=>sum+item.stageCount,0)} 關`],['B','⚔️ 無盡遠征',`最高 ${state.B.highestCleared} 關`],['C','🗺️ 隨機戰役',state.C.active?'進行中':'未出征']].map(([mode,title,summary])=><section key={mode} className="rounded-xl border bg-white p-4 shadow-sm"><h3 className="font-serif text-xl font-bold text-red-950">{title}</h3><p className="mt-3">{summary}</p><button disabled={!state.unlocked||!EXPEDITION_MODE_READY[mode]} onClick={()=>beginMode(mode)} className="mt-4 w-full rounded bg-red-900 p-2 font-bold text-white disabled:bg-stone-200 disabled:text-stone-600">{!state.unlocked?'一統後解鎖':EXPEDITION_MODE_READY[mode]?'進入遠征':'尚在開發中'}</button></section>)}</div>
+                    {state.unlocked&&<section className="mt-4 rounded-xl border border-amber-300 bg-white p-4 text-sm"><h3 className="font-serif text-lg font-bold text-red-950">遠征戰史</h3><p className="mt-2">域外：勝 {state.A.stats.wins}、平 {state.A.stats.draws}、敗 {state.A.stats.losses}　／　無盡：勝 {state.B.stats.wins}、平 {state.B.stats.draws}、敗 {state.B.stats.losses}　／　戰役：凱旋 {state.C.stats.victories}、撤軍 {state.C.stats.withdrawals}、失敗 {state.C.stats.defeats}</p>{state.C.history?.length>0&&<details className="mt-2"><summary className="cursor-pointer font-bold">查看最近戰役</summary><ul className="mt-2 space-y-1">{state.C.history.slice(-10).reverse().map(record=><li key={record.id} className="rounded bg-amber-50 p-2">王朝第 {record.year} 年・{record.size==='small'?'小型':record.size==='medium'?'中型':'大型'}・{record.status==='victory'?'凱旋':record.status==='voluntary'?'主動撤軍':record.status==='forced'?'被迫撤軍':'全軍覆沒'}・戰功 {record.merit}</li>)}</ul></details>}</section>}
+                </>:expeditionViewMode==='A'?<>
+                    <p className="mt-2 text-center text-sm text-stone-600">十國可自由選擇；各國關卡依序推進，已通關不可重打。</p>
+                    <div className="mt-4 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">{countries.map(item=>{const record=state.A.countries[item.id];return <button key={item.id} onClick={()=>setExpeditionCountryId(item.id)} className={`rounded border-2 p-3 text-left ${item.id===country.id?'border-red-900 bg-red-50':'border-amber-300 bg-white'}`}><span role="img" aria-label={`${item.name}時代風格插畫`} className="mb-2 block aspect-[623/252] w-full rounded" style={foreignNationArtStyle(item.id)}/><b className="block">{item.name}</b><span className="text-sm">{record.completionClaimed?'已征服・藩屬':`${record.cleared}／${item.stageCount} 關`}</span></button>;})}</div>
+                    <section className="mt-4 rounded-xl border border-amber-300 bg-white p-4"><div role="img" aria-label={`${country.name}時代風格插畫`} className="mb-3 aspect-[623/252] w-full max-w-[520px] rounded-lg" style={foreignNationArtStyle(country.id)}/><h3 className="font-serif text-xl font-bold text-red-950">{country.name}{quote?`・第 ${quote.stage.number} 關`:'・已征服'}</h3>
+                        <p className="mt-2 text-sm">國家特色：{country.traitEffect}。首領：{country.general}・{country.generalEffect}。</p>
+                        {quote?<><p className="mt-2 text-sm">敵軍基礎戰力 {quote.stage.basePower}・有效戰力 {Math.round(quote.enemyPower)}{quote.stage.isBoss?`・${quote.stage.general}`:''}</p>
+                            {troopInput('A')}
+                            {deploymentRoles}
+                            {(quote.notices.length>0||(gameState.pendingBattleLines||[]).length>0)&&<p className="mt-3 rounded border border-red-300 bg-red-50 p-2 text-sm text-red-900">{quote.notices.join(' ')}{(gameState.pendingBattleLines||[]).length>0?'請先完成兵部待處理戰線。':''}</p>}
+                            <div className="mt-4 grid grid-cols-2 gap-2 rounded bg-amber-50 p-3 text-sm sm:grid-cols-4"><div>銀兩支出<b className="block">{quote.cost}兩</b></div><div>體力支出<b className="block">{quote.energy}點</b></div><div>我軍戰力<b className="block">{quote.ourPower}</b></div><div>預估勝率<b className="block">{quote.winRate}%</b></div></div>
+                            <p className="mt-1 text-xs text-stone-600">軍費：固定 {quote.costParts.fixedCost}＋兵力 {quote.costParts.troopCost} 兩{quote.costParts.traitRate?`；國家特色 +${Math.round(quote.costParts.traitRate*100)}%`:''}，國策後實付 {quote.cost} 兩。</p>
+                            <p className="mt-2 text-xs text-stone-600">勝利：銀 {EXPEDITION_BALANCE.A[quote.stage.kind].rewardSilver} 兩、戰功 {EXPEDITION_BALANCE.A[quote.stage.kind].merit}{quote.stage.isBoss?'，另有首次征服獎勵':''}。現有技能、科技、國策與難度已計入。</p>
+                            <button disabled={!quote.canFight||quote.notices.length>0} onClick={attack} className="mt-4 w-full rounded bg-red-900 py-3 font-bold text-white disabled:bg-stone-300 disabled:text-stone-600">出征{country.name}</button>
+                        </>:<p className="mt-4 rounded bg-emerald-50 p-3 text-emerald-900">該國已成為藩屬國，邦交與朝貢請到禮部查看。</p>}
+                    </section>
+                </>:expeditionViewMode==='B'?<section className="mt-4 rounded-xl border border-amber-300 bg-white p-4">
+                    <h3 className="font-serif text-xl font-bold text-red-950">無盡遠征・第 {state.B.highestCleared+1} 關</h3>
+                    <p className="mt-2 text-sm">最高已通過 {state.B.highestCleared} 關・距下一個 50 關里程碑 {50-state.B.highestCleared%50} 關。戰敗或平局可重試，敵軍不會重新抽取。</p>
+                    {bQuote?<><div role="img" aria-label={`${bQuote.country.name}時代風格插畫`} className="mt-3 aspect-[623/252] w-full max-w-[520px] rounded-lg" style={foreignNationArtStyle(bQuote.country.id)}/><p className="mt-3 rounded bg-amber-50 p-3 text-sm">{bQuote.country.name}・{bQuote.enemy.kind==='boss'?'首領':bQuote.enemy.kind==='elite'?'精英':'普通'}關・基礎戰力 {bQuote.enemy.basePower.toLocaleString()}・有效戰力 {Math.round(bQuote.enemyPower).toLocaleString()}<br/>{bQuote.country.traitEffect}{bQuote.enemy.kind==='boss'?`；${bQuote.country.general}：${bQuote.country.generalEffect}`:''}</p>
+                        {troopInput('B')}
+                        {deploymentRoles}
+                        {(bQuote.notices.length>0||(gameState.pendingBattleLines||[]).length>0)&&<p className="mt-3 rounded border border-red-300 bg-red-50 p-2 text-sm text-red-900">{bQuote.notices.join(' ')}{(gameState.pendingBattleLines||[]).length>0?'請先完成兵部待處理戰線。':''}</p>}
+                        <div className="mt-4 grid grid-cols-2 gap-2 rounded bg-amber-50 p-3 text-sm sm:grid-cols-4"><div>銀兩支出<b className="block">{bQuote.cost}兩</b></div><div>體力支出<b className="block">{bQuote.energy}點</b></div><div>我軍戰力<b className="block">{bQuote.ourPower.toLocaleString()}</b></div><div>預估勝率<b className="block">{bQuote.winRate}%</b></div></div>
+                        <p className="mt-1 text-xs text-stone-600">軍費：固定 {bQuote.costParts.fixedCost}＋兵力 {bQuote.costParts.troopCost} 兩{bQuote.costParts.traitRate?`；國家特色 +${Math.round(bQuote.costParts.traitRate*100)}%`:''}，國策後實付 {bQuote.cost} 兩。</p>
+                        <p className="mt-2 text-xs text-stone-600">勝利：銀 {bQuote.rewardSilver.toLocaleString()} 兩（依固定敵軍戰力成長）、基礎戰功 {EXPEDITION_BALANCE.B[bQuote.enemy.kind].merit}；每 50 關另有固定里程碑獎勵。</p>
+                        <button disabled={!bQuote.canFight||bQuote.notices.length>0} onClick={attackB} className="mt-4 w-full rounded bg-red-900 py-3 font-bold text-white disabled:bg-stone-300 disabled:text-stone-600">挑戰第 {bQuote.enemy.stage} 關</button>
+                    </>:<p className="mt-4 rounded bg-stone-100 p-3">正在確認本關敵軍資料…</p>}
+                    <div className="mt-5 border-t pt-4 flex flex-wrap gap-2 items-center"><span className="text-sm text-stone-600">王朝遠征成績</span><button onClick={()=>{setDynastyRankMetric('ENDLESS');fetchLeaderboard(gameState.gameMode);}} className="rounded bg-stone-700 text-white px-3 py-2 text-sm">查看無盡遠征榜</button><button onClick={()=>{setDynastyRankMetric('MERIT');fetchLeaderboard(gameState.gameMode);}} className="rounded bg-amber-700 text-white px-3 py-2 text-sm">查看遠征戰功榜</button></div>
+                </section>:expeditionViewMode==='C'?<div className="mt-4 space-y-4">
+                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">年度行軍 {expeditionCAnnualUsed(gameState)}／{EXPEDITION_BALANCE.C.annualMarchLimit}。查看地圖、退出頁面和撤軍不消耗行軍；本年結束前須完成戰役或撤軍。</div>
+                    {!cActive?<section className="rounded-xl border border-amber-300 bg-white p-4"><h3 className="font-serif text-xl font-bold text-red-950">籌組遠征軍</h3>
+                        {state.C.lastResult&&<p className="mt-2 rounded bg-stone-100 p-2 text-sm">上次戰役：{state.C.lastResult.status}・戰功 {state.C.lastResult.merit}・返還兵力 {state.C.lastResult.returnedTroops} 千。</p>}
+                        <div className="mt-4 grid gap-2 sm:grid-cols-3">{[['small','小型'],['medium','中型'],['large','大型']].map(([size,label])=><button key={size} onClick={()=>{setExpeditionCSize(size);setExpeditionCWarChest(previous=>Math.max(previous,EXPEDITION_BALANCE.C[size].minSilver));}} className={`rounded border-2 p-3 text-left ${expeditionCSize===size?'border-red-900 bg-red-50':'border-amber-300'}`}><b className="block">{label}戰役</b><span className="text-sm">{EXPEDITION_BALANCE.C[size].nodes}節點・最低{EXPEDITION_BALANCE.C[size].minSilver}兩・最多{EXPEDITION_BALANCE.C[size].maxMarches}次行軍</span></button>)}</div>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm font-bold">投入兵力（千）<input type="number" min="0" max={gameState.army} value={expeditionDeployment.troops} onChange={event=>setExpeditionDeployment(previous=>({...previous,troops:Math.max(0,Math.floor(Number(event.target.value)||0))}))} className="mt-1 w-full rounded border p-2"/></label><label className="text-sm font-bold">預留軍費（兩）<input type="number" min={EXPEDITION_BALANCE.C[expeditionCSize].minSilver} max={gameState.treasury} value={expeditionCWarChest} onChange={event=>setExpeditionCWarChest(Math.max(0,Math.floor(Number(event.target.value)||0)))} className="mt-1 w-full rounded border p-2"/></label></div>
+                        {deploymentRoles}
+                        <p className="mt-3 text-xs text-stone-600">軍費及兵力出征時先預留，戰役結束後返還剩餘部分；將領在戰役中固定。初始軍糧 100、士氣 80。</p>
+                        <button onClick={startC} disabled={expeditionCAnnualUsed(gameState)>=EXPEDITION_BALANCE.C.annualMarchLimit||(gameState.pendingBattleLines||[]).length>0||expeditionDeployment.troops<=0||expeditionCWarChest<EXPEDITION_BALANCE.C[expeditionCSize].minSilver||expeditionCWarChest>gameState.treasury} className="mt-4 w-full rounded bg-red-900 py-3 font-bold text-white disabled:bg-stone-300 disabled:text-stone-600">確認部署並出征</button>
+                    </section>:<>
+                        <section className="rounded-xl border border-amber-300 bg-white p-4"><div className="flex flex-wrap justify-between gap-3"><h3 className="font-serif text-xl font-bold text-red-950">{cActive.size==='small'?'小型':cActive.size==='medium'?'中型':'大型'}戰役・分支地圖</h3><button onClick={withdrawC} className="rounded border border-red-700 px-3 py-2 text-sm text-red-900">主動撤軍</button></div>
+                            <div className="mt-3 grid grid-cols-2 gap-2 rounded bg-amber-50 p-3 text-sm sm:grid-cols-5"><div>可戰兵力<b className="block">{cActive.troops}千</b></div><div>傷兵<b className="block">{cActive.injured}千</b></div><div>軍費<b className="block">{cActive.warChest}兩</b></div><div>軍糧／士氣<b className="block">{cActive.food}／{cActive.morale}</b></div><div>本場行軍<b className="block">{cActive.spentMarches}／{EXPEDITION_BALANCE.C[cActive.size].maxMarches}</b></div></div>
+                            <p className="mt-2 text-xs text-stone-600">本次累積戰功 {cActive.merit}。目前位置以下方亮色節點標示；灰色節點尚未開放。戰敗後鎖定目前節點，可重試或撤軍。</p>
+                            <div className="mt-4 space-y-2">{Array.from({length:cActive.map.layers},(_,layer)=><div key={layer} className="flex justify-center gap-2">{cActive.map.nodes.filter(node=>node.layer===layer).map(node=>{const done=cActive.completedIds.includes(node.id),available=cAvailable.some(item=>item.id===node.id),selected=cSelected?.id===node.id;return <button key={node.id} disabled={!available} onClick={()=>setExpeditionCSelectedNodeId(node.id)} className={`min-w-0 flex-1 rounded-lg border-2 p-2 text-xs sm:max-w-xs sm:p-3 ${done?'border-emerald-400 bg-emerald-50':selected?'border-red-800 bg-red-50':available?'border-amber-400 bg-amber-50':'border-stone-200 bg-stone-100 text-stone-400'}`}><b className="block">{node.kind==='boss'?'🏆 最終首領':node.kind==='elite'?'⚔️ 精英':node.kind==='ordinary'?'🛡️ 戰鬥':node.kind==='supply'?'🍚 補給':node.kind==='rest'?'🏕️ 休整':'📜 事件'}</b><span>{done?'已完成':available?'可選擇':'未開放'}</span></button>;})}</div>)}</div>
+                        </section>
+                        {cSelected&&<section className="rounded-xl border border-amber-300 bg-white p-4"><h3 className="font-serif text-lg font-bold">{cSelected.kind==='event'?cEvent?.title:cSelected.kind==='supply'?'補給據點':cSelected.kind==='rest'?'休整營地':cSelected.kind==='boss'?'最終歷史名將':cSelected.kind==='elite'?'精英戰鬥':'普通戰鬥'}</h3>
+                            {cQuote?<><p className="mt-2 text-sm">{cQuote.country.name}{cSelected.kind==='boss'?`・${cQuote.country.general}（${cQuote.country.generalEffect}）`:''}。敵軍有效戰力 {Math.round(cQuote.enemyPower).toLocaleString()}・我軍戰力 {cQuote.ourPower.toLocaleString()}・勝率 {cQuote.winRate}%。</p><p className="mt-2 text-sm">本次消耗軍費 {cQuote.cost} 兩、軍糧 {cQuote.foodCost}；無糧或士氣歸零不能正常作戰。</p><button onClick={attackC} disabled={!cQuote.canFight} className="mt-3 w-full rounded bg-red-900 py-3 font-bold text-white disabled:bg-stone-300">交戰・消耗 1 次行軍</button></>:
+                                <div className="mt-3 grid gap-2 sm:grid-cols-2">{cOptions.map((option,index)=><button key={index} onClick={()=>resolveC(cSelected,index)} disabled={!expeditionCCanMarch(gameState,cActive)||cActive.warChest+Number(option.effect?.silver||0)<0} className="rounded border border-amber-500 bg-amber-50 p-3 text-left text-sm disabled:opacity-40">{option.label}<span className="mt-1 block text-xs text-stone-600">{Object.entries(cSelected.kind==='event'?{...option.effect,food:Number(option.effect?.food||0)-5}:option.effect||{}).map(([key,value])=>`${{silver:'軍費',food:'軍糧',morale:'士氣',heal:'治療傷兵',merit:'戰功'}[key]||key}${value>0?'+':''}${value}`).join('・')}・行軍 1 次</span></button>)}</div>}
+                        </section>}
+                    </>}
+                </div>:null}
+            </div></div>;
+        };

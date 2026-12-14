@@ -1,0 +1,30 @@
+      // 外交與遠征共用國家資料；國內區域仍使用原有 ENEMIES/REGIONAL_CITIES ID。
+      const FOREIGN_NATIONS=Object.freeze([
+          {id:'foreign_joseon',name:'朝鮮王朝',historicalState:'朝鮮',background:'肅宗在位的朝鮮王朝',ruler:'朝鮮肅宗',general:'吳命恒',stageCount:4,ordinary:1,advanced:2,powerMultiplier:.8,strength:100,aggression:.5,initialRelation:80,trait:'山城固守',traitKind:'attackPower',traitRate:-.05,generalSkill:'堅壁清野',bossKind:'enemyPower',bossRate:.15,completionSilver:2500,completionMerit:800,tributeBase:375,artKey:'joseon'},
+          {id:'foreign_dai_viet',name:'大越國',historicalState:'後黎朝',background:'黎熙宗在位、鄭氏執政的大越',ruler:'黎熙宗',general:'鄭根',stageCount:4,ordinary:1,advanced:2,powerMultiplier:1,strength:150,aggression:.7,initialRelation:65,trait:'南境山河',traitKind:'attackPower',traitRate:-.10,generalSkill:'山河固守',bossKind:'attackPower',bossRate:-.15,completionSilver:3000,completionMerit:1000,tributeBase:450,artKey:'dai_viet'},
+          {id:'foreign_ayutthaya',name:'阿瑜陀耶王國',historicalState:'阿瑜陀耶',background:'佩特拉差在位的阿瑜陀耶王國',ruler:'佩特拉差',general:'佩特拉差',stageCount:5,ordinary:2,advanced:2,powerMultiplier:1.1,strength:220,aggression:.6,initialRelation:60,trait:'象軍突擊',traitKind:'enemyPower',traitRate:.10,generalSkill:'王家象軍',bossKind:'casualty',bossRate:.15,completionSilver:3500,completionMerit:1200,tributeBase:525,artKey:'ayutthaya'},
+          {id:'foreign_tokugawa',name:'德川幕府',historicalState:'江戶幕府',background:'德川綱吉統治下的江戶幕府',ruler:'德川綱吉',general:'大石良雄',stageCount:6,ordinary:2,advanced:3,powerMultiplier:1.2,strength:300,aggression:.7,initialRelation:50,trait:'海路遠征',traitKind:'silver',traitRate:.15,generalSkill:'幕府精銳',bossKind:'enemyPower',bossRate:.20,completionSilver:4000,completionMerit:1500,tributeBase:600,artKey:'tokugawa'},
+          {id:'foreign_dzungar',name:'準噶爾汗國',historicalState:'準噶爾汗國',background:'策妄阿拉布坦統治下的準噶爾',ruler:'策妄阿拉布坦',general:'策妄阿拉布坦',stageCount:6,ordinary:2,advanced:3,powerMultiplier:1.4,strength:450,aggression:1.5,initialRelation:20,trait:'草原鐵騎',traitKind:'enemyPower',traitRate:.10,generalSkill:'汗國鐵騎',bossKind:'enemyPower',bossRate:.20,completionSilver:4500,completionMerit:1500,tributeBase:675,artKey:'dzungar'},
+          {id:'foreign_mughal',name:'蒙兀兒帝國',historicalState:'蒙兀兒帝國',background:'奧朗則布在位的蒙兀兒帝國',ruler:'奧朗則布',general:'祖勒菲卡爾汗',stageCount:8,ordinary:3,advanced:4,powerMultiplier:1.6,strength:600,aggression:.8,initialRelation:50,trait:'帝國軍團',traitKind:'enemyPower',traitRate:.15,generalSkill:'南征大軍',bossKind:'enemyPower',bossRate:.25,completionSilver:6000,completionMerit:2000,tributeBase:900,artKey:'mughal'},
+          {id:'foreign_russia',name:'俄羅斯沙皇國',historicalState:'俄羅斯沙皇國',background:'彼得一世在位的俄羅斯沙皇國',ruler:'彼得一世',general:'舍列梅捷夫',stageCount:9,ordinary:4,advanced:4,powerMultiplier:1.8,strength:800,aggression:1.2,initialRelation:40,trait:'北境遠征',traitKind:'silver',traitRate:.20,generalSkill:'北方軍團',bossKind:'casualty',bossRate:.20,completionSilver:7000,completionMerit:2500,tributeBase:975,artKey:'russia'},
+          {id:'foreign_ottoman',name:'鄂圖曼帝國',historicalState:'鄂圖曼帝國',background:'穆斯塔法二世在位的鄂圖曼帝國',ruler:'穆斯塔法二世',general:'Amcazade Hüseyin Pasha',stageCount:9,ordinary:4,advanced:4,powerMultiplier:2,strength:1000,aggression:.7,initialRelation:50,trait:'禁衛軍團',traitKind:'enemyPower',traitRate:.15,generalSkill:'帝國火器',bossKind:'casualty',bossRate:.25,completionSilver:7500,completionMerit:2500,tributeBase:1050,artKey:'ottoman'},
+          {id:'foreign_england',name:'英格蘭王國',historicalState:'英格蘭王國',background:'威廉三世在位的英格蘭王國',ruler:'威廉三世',general:'約翰・邱吉爾',stageCount:10,ordinary:4,advanced:5,powerMultiplier:2.2,strength:1300,aggression:.8,initialRelation:50,trait:'遠洋防線',traitKind:'silver',traitRate:.25,generalSkill:'聯軍統帥',bossKind:'attackPower',bossRate:-.20,completionSilver:9000,completionMerit:3000,tributeBase:1200,artKey:'england'},
+          {id:'foreign_france',name:'法蘭西王國',historicalState:'法蘭西王國',background:'路易十四在位的法蘭西王國',ruler:'路易十四',general:'維拉爾',stageCount:10,ordinary:4,advanced:5,powerMultiplier:2.4,strength:1600,aggression:.8,initialRelation:50,trait:'皇家常備軍',traitKind:'enemyPower',traitRate:.20,generalSkill:'王國精銳',bossKind:'enemyPower',bossRate:.30,completionSilver:10000,completionMerit:3500,tributeBase:1350,artKey:'france'}
+      ]);
+      const foreignNationById=id=>FOREIGN_NATIONS.find(nation=>nation.id===id)||null;
+      // 十幅插畫排成 2 欄 × 5 列；人物是時代風格示意，並非史實肖像。
+      const FOREIGN_NATION_ART_BASE=String(globalThis.QING_FOREIGN_ASSET_BASE ||
+          'https://dennischu0116-boop.github.io/dachikingdom/assets/foreign/').replace(/\/?$/, '/');
+      const FOREIGN_NATION_ART_SLOTS=Object.freeze({joseon:0,dai_viet:1,ayutthaya:2,tokugawa:3,dzungar:4,
+          mughal:5,russia:6,ottoman:7,england:8,france:9});
+      const foreignNationArtStyle=id=>{
+          const index=FOREIGN_NATION_ART_SLOTS[foreignNationById(id)?.artKey];
+          if(index==null)return {};
+          return {backgroundImage:`url("${FOREIGN_NATION_ART_BASE}nations-1700.webp?v=1.7.1")`,
+              backgroundSize:'200% 500%',backgroundPosition:`${index%2*100}% ${Math.floor(index/2)*25}%`,
+              backgroundRepeat:'no-repeat',backgroundColor:'#e5d6bb'};
+      };
+      const foreignNationIsSubject=(state,id)=>!!state?.expedition?.A?.countries?.[id]?.completionClaimed;
+      const foreignNationIsIndependent=(state,id)=>!!foreignNationById(id)&&!foreignNationIsSubject(state,id);
+      const FOREIGN_LEGACY_DIPLOMACY_IDS=Object.freeze({dzungar:'foreign_dzungar',russia:'foreign_russia',japan:'foreign_tokugawa',britain:'foreign_england',france:'foreign_france'});
+      const FOREIGN_LEGACY_EXPEDITION_IDS=Object.freeze({dai_viet:'foreign_dai_viet',timurid:null,mongol:null});

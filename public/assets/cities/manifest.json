@@ -1,0 +1,100 @@
+{
+  "version": "v1.7.3",
+  "status": "PRODUCTION",
+  "tiers": [
+    {
+      "level": 1,
+      "minDevelopment": 0,
+      "file": "tier-1.webp"
+    },
+    {
+      "level": 2,
+      "minDevelopment": 50,
+      "file": "tier-2.webp"
+    },
+    {
+      "level": 3,
+      "minDevelopment": 100,
+      "file": "tier-3.webp"
+    },
+    {
+      "level": 4,
+      "minDevelopment": 150,
+      "file": "tier-4.webp"
+    }
+  ],
+  "cities": {
+    "beijing": [
+      "beijing-1.webp",
+      "beijing-2.webp",
+      "beijing-3.webp",
+      "beijing-4.webp"
+    ],
+    "jiangning": [
+      "jiangning-1.webp",
+      "jiangning-2.webp",
+      "jiangning-3.webp",
+      "jiangning-4.webp"
+    ],
+    "jinan": [
+      "jinan-1.webp",
+      "jinan-2.webp",
+      "jinan-3.webp",
+      "jinan-4.webp"
+    ],
+    "taiyuan": [
+      "taiyuan-1.webp",
+      "taiyuan-2.webp",
+      "taiyuan-3.webp",
+      "taiyuan-4.webp"
+    ],
+    "kaifeng": [
+      "kaifeng-1.webp",
+      "kaifeng-2.webp",
+      "kaifeng-3.webp",
+      "kaifeng-4.webp"
+    ],
+    "xian": [
+      "xian-1.webp",
+      "xian-2.webp",
+      "xian-3.webp",
+      "xian-4.webp"
+    ],
+    "lanzhou": [
+      "lanzhou-1.webp",
+      "lanzhou-2.webp",
+      "lanzhou-3.webp",
+      "lanzhou-4.webp"
+    ],
+    "wuchang": [
+      "wuchang-1.webp",
+      "wuchang-2.webp",
+      "wuchang-3.webp",
+      "wuchang-4.webp"
+    ],
+    "hangzhou": [
+      "hangzhou-1.webp",
+      "hangzhou-2.webp",
+      "hangzhou-3.webp",
+      "hangzhou-4.webp"
+    ],
+    "chengdu": [
+      "chengdu-1.webp",
+      "chengdu-2.webp",
+      "chengdu-3.webp",
+      "chengdu-4.webp"
+    ],
+    "kunming": [
+      "kunming-1.webp",
+      "kunming-2.webp",
+      "kunming-3.webp",
+      "kunming-4.webp"
+    ],
+    "guangzhou": [
+      "guangzhou-1.webp",
+      "guangzhou-2.webp",
+      "guangzhou-3.webp",
+      "guangzhou-4.webp"
+    ]
+  }
+}

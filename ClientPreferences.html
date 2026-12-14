@@ -1,10 +1,13 @@
       const PREFERENCES_KEY = 'qing_player_preferences_v1';
       const DEFAULT_PREFERENCES = Object.freeze({
-          theme:'paper', textScale:100, layout:'auto', motion:'system',
+          theme:'paper', textScale:100, layout:'auto', motion:'system', cityImageSize:'large',
           muted:true, music:true, effects:true, musicVolume:30, effectsVolume:45,
-          report:'popup', school:'popup', rescueGroups:{}, rescuePeople:{}
+          report:'popup', school:'popup', rescueGroups:{}, rescuePeople:{},
+          shopNoticeEnabled:false,shopNoticeItems:['ginseng']
       });
       const RESCUE_GROUPS = {royal:'皇室子女',consort:'妃嬪',retired:'退休官員'};
+      const IMPERIAL_SHOP_NOTICE_ITEMS = IMPERIAL_ITEMS.filter(item=>item.price);
+      const IMPERIAL_SHOP_NOTICE_IDS = new Set(IMPERIAL_SHOP_NOTICE_ITEMS.map(item=>item.id));
       const noticeMode = value => value==='tasks'?'tasks':'popup';
       const preferenceVolume = (value,fallback) => typeof value==='number'&&Number.isFinite(value)
           ?Math.max(0,Math.min(100,Math.round(value))):fallback;
@@ -14,12 +17,16 @@
               theme:['paper','dark','system'].includes(input.theme)?input.theme:'paper',
               textScale:[100,115,130].includes(input.textScale)?input.textScale:100,
               layout:input.layout==='single'?'single':'auto', motion:input.motion==='reduced'?'reduced':'system',
+              cityImageSize:['large','medium','small','none'].includes(input.cityImageSize)?input.cityImageSize:'large',
               muted:input.muted!==false, music:input.music!==false, effects:input.effects!==false,
               musicVolume:preferenceVolume(input.musicVolume,30),effectsVolume:preferenceVolume(input.effectsVolume,45),
               report:noticeMode(input.report),school:noticeMode(input.school),
               rescueGroups:Object.fromEntries(Object.keys(RESCUE_GROUPS).map(kind=>[kind,noticeMode(input.rescueGroups?.[kind])])),
               rescuePeople:Object.fromEntries(Object.entries(input.rescuePeople||{}).filter(([key,mode])=>
-                  key.length<400&&(mode==='popup'||mode==='tasks')))
+                  key.length<400&&(mode==='popup'||mode==='tasks'))),
+              shopNoticeEnabled:input.shopNoticeEnabled===true,
+              shopNoticeItems:Array.isArray(input.shopNoticeItems)
+                  ?[...new Set(input.shopNoticeItems.filter(id=>IMPERIAL_SHOP_NOTICE_IDS.has(id)))]:['ginseng']
           };
       };
       const readPlayerPreferences = () => {
@@ -51,6 +58,15 @@
           ...(state.retiredMinisters||[]).filter(person=>person.alive!==false).map(person=>
               ({kind:'retired',name:person.name,id:person.id}))
       ].map(person=>({...person,key:rescuePersonKey(state,person.kind,person.id)}));
+      const imperialShopNoticeItems = (state,preferences) => {
+          if(!preferences.shopNoticeEnabled)return [];
+          const selected=new Set(preferences.shopNoticeItems||[]),counts=new Map();
+          (state.imperialShopStock||[]).forEach(card=>{
+              if(card.sold||!selected.has(card.itemId)||!IMPERIAL_SHOP_NOTICE_IDS.has(card.itemId))return;
+              counts.set(card.itemId,(counts.get(card.itemId)||0)+1);
+          });
+          return IMPERIAL_SHOP_NOTICE_ITEMS.filter(item=>counts.has(item.id)).map(item=>({id:item.id,name:item.name,count:counts.get(item.id)}));
+      };
 
       const PALACE_AUDIO_BASE=String(globalThis.QING_AUDIO_ASSET_BASE || "https://dennischu0116-boop.github.io/dachikingdom/assets/audio/").replace(/\/?$/, "/");
       const PALACE_AUDIO_REVISION='v1.5.4';
@@ -283,7 +299,7 @@
           </label>
       );
       const NOTICE_OPTIONS = [['popup','跳窗提醒'],['tasks','只列待辦']];
-      const PlayerPreferenceControls = ({preferences,setPreferences,gameState}) => {
+      const PlayerPreferenceControls = ({preferences,setPreferences,gameState,section}) => {
           const [nameQuery,setNameQuery]=useState('');
           const [kindFilter,setKindFilter]=useState('all');
           const query=nameQuery.trim();
@@ -294,44 +310,55 @@
               if(value==='default')delete rescuePeople[key];else rescuePeople[key]=value;
               setPreferences({rescuePeople});
           };
-          const notificationSelect=(key,label)=><PreferenceSelect key={key} label={label} value={preferences[key]}
-              options={[['popup','跳窗提醒'],['tasks','本年摘要']]} onChange={value=>setPreferences({[key]:value})} />;
-          return <section className="space-y-4 mb-4 text-sm">
-              <fieldset className="rounded-lg border border-stone-300 p-3 space-y-2">
-                  <legend className="font-bold px-2">顯示</legend>
-                  <PreferenceSelect label="外觀" value={preferences.theme} options={[[ 'paper','宣紙淺色'],['dark','宮廷深色'],['system','跟隨系統']]} onChange={theme=>setPreferences({theme})}/>
-                  <PreferenceSelect label="文字大小" value={preferences.textScale} options={[[100,'標準 100%'],[115,'放大 115%'],[130,'特大 130%']]} onChange={value=>setPreferences({textScale:Number(value)})}/>
-                  <PreferenceSelect label="朝堂版面" value={preferences.layout} options={[[ 'auto','自動排列'],['single','單欄閱讀']]} onChange={layout=>setPreferences({layout})}/>
-                  <PreferenceSelect label="動態效果" value={preferences.motion} options={[[ 'system','跟隨系統'],['reduced','減少動態效果']]} onChange={motion=>setPreferences({motion})}/>
-              </fieldset>
-              <fieldset className="rounded-lg border border-stone-300 p-3 space-y-2">
-                  <legend className="font-bold px-2">音訊</legend>
-                  <p className="text-xs text-stone-600">古典宮廷錄音配樂；開始畫面、朝堂與戰事會自動切換。素材來源與授權詳見更新說明。</p>
-                  <label className="flex gap-2 items-center"><input type="checkbox" checked={!preferences.muted} onChange={event=>setPreferences({muted:!event.target.checked})}/>開啟音訊</label>
-                  {[['music','背景音樂'],['effects','事件與按鈕音效']].map(([key,label])=><div key={key} className="space-y-1">
-                      <label className="flex gap-2 items-center"><input type="checkbox" checked={preferences[key]} onChange={event=>setPreferences({[key]:event.target.checked})}/>{label}</label>
-                      <label className="flex gap-2 items-center"><span>{label}音量 {preferences[key+'Volume']}%</span><input type="range" min="0" max="100" value={preferences[key+'Volume']} onChange={event=>setPreferences({[key+'Volume']:Number(event.target.value)})} className="min-w-0 flex-1"/></label>
-                  </div>)}
-              </fieldset>
-              <fieldset className="rounded-lg border border-stone-300 p-3 space-y-2">
-                  <legend className="font-bold px-2">年結通知</legend>
-                  {notificationSelect('report','年度財報')}{notificationSelect('school','皇嗣入學')}
-                  <div className="border-t border-stone-300 pt-2 font-bold">生死待決提醒</div>
-                  {Object.entries(RESCUE_GROUPS).map(([kind,label])=><PreferenceSelect key={kind} label={label} value={noticeMode(preferences.rescueGroups[kind])}
-                      options={NOTICE_OPTIONS} onChange={value=>setPreferences({rescueGroups:{...preferences.rescueGroups,[kind]:value}})} />)}
-                  <p>皇帝瀕死必定提醒。只列待辦者仍可救治，須裁定後才能進入下一年。</p>
-                  {gameState.gameId&&<>
-                      <PreferenceSelect label="人物身分" value={kindFilter} options={[[ 'all','所有身分'],...Object.entries(RESCUE_GROUPS)]} onChange={setKindFilter}/>
-                      <label className="block">搜尋人物
-                          <input type="search" value={nameQuery} onChange={event=>setNameQuery(event.target.value)} className="block w-full rounded border border-stone-300 bg-white p-2 text-stone-900" />
-                      </label>
-                      <div className="max-h-56 space-y-2 overflow-y-auto" aria-label="個人提醒設定">
-                          {people.length?people.map(person=><PreferenceSelect key={person.key} label={person.name+'・'+RESCUE_GROUPS[person.kind]}
-                              value={preferences.rescuePeople[person.key]||'default'} options={[[ 'default','依身分設定'],...NOTICE_OPTIONS]}
-                              onChange={value=>setPerson(person.key,value)} />):<p>沒有符合條件的人物。</p>}
-                      </div>
-                  </>}
-              </fieldset>
-              <button type="button" onClick={()=>setPreferences(DEFAULT_PREFERENCES)} className="rounded border border-stone-300 px-3 py-2 font-bold">恢復預設偏好</button>
+          const noticeToggle=(label,checked,onChange,description,offLabel='收進摘要／待辦')=><label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-stone-300 bg-white p-3">
+              <span className="min-w-0"><b className="block text-stone-900">{label}</b><small className="block text-stone-600">{description}</small></span>
+              <span className="flex shrink-0 items-center gap-2"><span className="text-xs font-bold text-stone-700">{checked?'跳窗':offLabel}</span><input type="checkbox" checked={checked} onChange={event=>onChange(event.target.checked)} className="h-5 w-5 accent-red-900" aria-label={label}/></span>
+          </label>;
+          if(section==='display')return <section className="space-y-3 text-sm" aria-label="顯示設定">
+              <PreferenceSelect label="外觀" value={preferences.theme} options={[[ 'paper','宣紙淺色'],['dark','宮廷深色'],['system','跟隨系統']]} onChange={theme=>setPreferences({theme})}/>
+              <PreferenceSelect label="文字大小" value={preferences.textScale} options={[[100,'標準 100%'],[115,'放大 115%'],[130,'特大 130%']]} onChange={value=>setPreferences({textScale:Number(value)})}/>
+              <PreferenceSelect label="朝堂版面" value={preferences.layout} options={[[ 'auto','自動排列'],['single','單欄閱讀']]} onChange={layout=>setPreferences({layout})}/>
+              <PreferenceSelect label="地方圖片大小" value={preferences.cityImageSize} options={[[ 'large','大'],['medium','中'],['small','小'],['none','無']]} onChange={cityImageSize=>setPreferences({cityImageSize})}/>
+              <PreferenceSelect label="動態效果" value={preferences.motion} options={[[ 'system','跟隨系統'],['reduced','減少動態效果']]} onChange={motion=>setPreferences({motion})}/>
+              <button type="button" onClick={()=>setPreferences(DEFAULT_PREFERENCES)} className="rounded border border-stone-300 px-3 py-2 font-bold">恢復所有偏好預設值</button>
+          </section>;
+          if(section==='audio')return <section className="space-y-4 text-sm" aria-label="音訊設定">
+              <p className="text-xs text-stone-600">古典宮廷錄音配樂會隨開始畫面、朝堂與戰事切換。素材來源與授權詳見更新說明。</p>
+              <label className="flex gap-2 items-center"><input type="checkbox" checked={!preferences.muted} onChange={event=>setPreferences({muted:!event.target.checked})}/>開啟音訊</label>
+              {[['music','背景音樂'],['effects','事件與按鈕音效']].map(([key,label])=><div key={key} className="space-y-2 rounded-lg border border-stone-300 bg-white p-3">
+                  <label className="flex gap-2 items-center"><input type="checkbox" checked={preferences[key]} onChange={event=>setPreferences({[key]:event.target.checked})}/>{label}</label>
+                  <label className="flex gap-2 items-center"><span>{label}音量 {preferences[key+'Volume']}%</span><input type="range" min="0" max="100" value={preferences[key+'Volume']} onChange={event=>setPreferences({[key+'Volume']:Number(event.target.value)})} className="min-w-0 flex-1"/></label>
+              </div>)}
+          </section>;
+          return <section className="space-y-4 text-sm" aria-label="通知設定">
+              <p className="text-xs text-stone-600">先選擇哪些類別需要跳窗。關閉跳窗後，年結資訊仍在本年摘要，人物救治仍列為待辦。</p>
+              <div className="space-y-2">
+                  {noticeToggle('年度財報',preferences.report==='popup',checked=>setPreferences({report:checked?'popup':'tasks'}),'關閉跳窗後可從本年摘要重閱。')}
+                  {noticeToggle('皇嗣入學',preferences.school==='popup',checked=>setPreferences({school:checked?'popup':'tasks'}),'滿 6 歲入學資訊仍保留在本年摘要。')}
+                  {Object.entries(RESCUE_GROUPS).map(([kind,label])=><React.Fragment key={kind}>{noticeToggle(`${label}救治`,noticeMode(preferences.rescueGroups[kind])==='popup',checked=>setPreferences({rescueGroups:{...preferences.rescueGroups,[kind]:checked?'popup':'tasks'}}),'不跳窗時仍須處理生死待決。')}</React.Fragment>)}
+                  {noticeToggle('皇家商店到貨',preferences.shopNoticeEnabled,checked=>setPreferences({shopNoticeEnabled:checked}),`目前勾選 ${(preferences.shopNoticeItems||[]).length} 種商品；有上架才提醒。`,'不提醒')}
+              </div>
+              <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-950">皇帝瀕死、邊疆戰線及其他必辦裁決仍會提示並要求處理。</p>
+              <details className="rounded-lg border border-stone-300 bg-white p-3">
+                  <summary className="cursor-pointer font-bold text-red-950">進階設定・單一角色</summary>
+                  <div className="mt-3 space-y-3">
+                      <p className="text-xs text-stone-600">個別設定優先於身分類別；角色改名或皇帝繼位後仍依永久身分辨識。</p>
+                      {gameState.gameId?<>
+                          <PreferenceSelect label="人物身分" value={kindFilter} options={[[ 'all','所有身分'],...Object.entries(RESCUE_GROUPS)]} onChange={setKindFilter}/>
+                          <label className="block">搜尋人物<input type="search" value={nameQuery} onChange={event=>setNameQuery(event.target.value)} className="mt-1 block w-full rounded border border-stone-300 bg-white p-2 text-stone-900" /></label>
+                          <div className="max-h-64 space-y-2 overflow-y-auto" aria-label="個人提醒設定">
+                              {people.length?people.map(person=>{const choice=preferences.rescuePeople[person.key]||'default',effective=choice==='default'?noticeMode(preferences.rescueGroups[person.kind]):choice;return <div key={person.key} className="rounded border border-stone-200 p-2"><PreferenceSelect label={person.name+'・'+RESCUE_GROUPS[person.kind]} value={choice} options={[[ 'default','依身分類別'],...NOTICE_OPTIONS]} onChange={value=>setPerson(person.key,value)}/><small className="text-stone-600">目前：{effective==='popup'?'跳窗提醒':'只列待辦'}</small></div>;}) : <p>沒有符合條件的人物。</p>}
+                          </div>
+                      </>:<p className="text-stone-600">開始遊戲後可設定個別角色。</p>}
+                  </div>
+              </details>
+              <details className="rounded-lg border border-stone-300 bg-white p-3">
+                  <summary className="cursor-pointer font-bold text-red-950">進階設定・皇家商店商品</summary>
+                  <div className="mt-3 space-y-2">
+                      <p className="text-xs text-stone-600">商店每年進貨16件；六種普通品各至少一件，其餘隨機。普通人參每年有10%機率上架。勾選調整從下次進貨起生效，每年最多合併提醒一次。</p>
+                      {IMPERIAL_SHOP_NOTICE_ITEMS.map(item=><label key={item.id} className="flex cursor-pointer items-center gap-3 rounded border border-stone-200 p-2"><input type="checkbox" checked={(preferences.shopNoticeItems||[]).includes(item.id)} onChange={event=>{const selected=new Set(preferences.shopNoticeItems||[]);if(event.target.checked)selected.add(item.id);else selected.delete(item.id);setPreferences({shopNoticeItems:[...selected]});}} className="h-4 w-4 accent-red-900"/><span><b>{item.name}</b><small className="ml-2 text-stone-600">{item.id==='ginseng'?'每年10%機率':item.rarity==='common'?'每年至少一件':'隨機上架'}</small></span></label>)}
+                      {preferences.shopNoticeEnabled&&!(preferences.shopNoticeItems||[]).length&&<p className="text-amber-800">尚未勾選商品，不會產生到貨提醒。</p>}
+                  </div>
+              </details>
           </section>;
       };

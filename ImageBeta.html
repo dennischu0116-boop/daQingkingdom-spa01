@@ -1,6 +1,6 @@
       // v1.4.2：正式人物圖片擴充與皇帝頭像模組。圖片 URL 不寫入遊戲數值。
-      const BETA_IMAGE_BASE=String(globalThis.QING_IMAGE_BETA_ASSET_BASE || "/assets/characters/").replace(/\/?$/, "/");
-      const BETA_IMAGE_REVISION='v1.6.9';
+      const BETA_IMAGE_BASE=String(globalThis.QING_IMAGE_BETA_ASSET_BASE || "https://dennischu0116-boop.github.io/dachikingdom/assets/characters/").replace(/\/?$/, "/");
+      const BETA_IMAGE_REVISION='20261210-merged';
       const betaAssetUrl=asset=>`${BETA_IMAGE_BASE}${asset}?v=${encodeURIComponent(BETA_IMAGE_REVISION)}`;
       const BETA_IMAGE_GROUPS={
           civil:{count:24,ages:[8,10,6]},
@@ -133,7 +133,8 @@
           for(const {person} of live){
               const key=betaPortraitKey(person.specialConsortId||Object.prototype.hasOwnProperty.call(person,'rank')?'consort':'minister',person.id);
               const fixedTalent=person.specialId&&BETA_IMAGE_META['special_talent_'+person.specialId]?'special_talent_'+person.specialId:null;
-              const assigned=fixedTalent||next[key];
+              const fixedSpecial=person.specialConsortId&&BETA_IMAGE_META['special_'+person.specialConsortId]?'special_'+person.specialConsortId:null;
+              const assigned=fixedTalent||fixedSpecial||next[key];
               if(assigned&&!String(assigned).startsWith('royal_'))used.set(assigned,(used.get(assigned)||0)+1);
           }
           for(const {person,kind,age} of live){
@@ -143,9 +144,9 @@
               if(royal){next[key]=betaRoyalPortraitId(state,next,royal,true);continue;}
               const fixedTalent=kind!=='consort'&&person.specialId?'special_talent_'+person.specialId:null;
               if(fixedTalent&&BETA_IMAGE_META[fixedTalent]){next[key]=fixedTalent;continue;}
-              if(next[key])continue;
               const special=kind==='consort'&&person.specialConsortId?'special_'+person.specialConsortId:null;
-              if(special&&BETA_IMAGE_META[special]){next[key]=special;used.set(special,(used.get(special)||0)+1);continue;}
+              if(special&&BETA_IMAGE_META[special]){next[key]=special;continue;}
+              if(next[key])continue;
               const choices=Object.values(BETA_IMAGE_META).filter(meta=>meta.kind===kind&&meta.age===betaPortraitAge(age));
               if(!choices.length)continue;
               const score=(meta)=>used.get(meta.id)||0;
@@ -166,9 +167,9 @@
               if(royal){next[key]=betaRoyalPortraitId(state,next,royal,true);continue;}
               const fixedTalent=type==='minister'&&person.specialId?'special_talent_'+person.specialId:null;
               if(fixedTalent&&BETA_IMAGE_META[fixedTalent]){next[key]=fixedTalent;continue;}
-              if(next[key])continue;
               const special=type==='consort'&&person.specialConsortId?'special_'+person.specialConsortId:null;
               if(special&&BETA_IMAGE_META[special]){next[key]=special;continue;}
+              if(next[key])continue;
               const kind=type==='consort'?'consort':Number(person.military||0)>Number(person.civil||0)?'military':'civil';
               const age=type==='consort'?getConsortAge(person):Number(person.age)||30;
               const choices=Object.values(BETA_IMAGE_META).filter(meta=>meta.kind===kind&&meta.age===betaPortraitAge(age));
@@ -177,6 +178,10 @@
           return next;
       };
       const betaPortraitIdForPerson=(state,assignments,type,person)=>{
+          if(type==='consort'&&person?.specialConsortId){
+              const fixedSpecial='special_'+person.specialConsortId;
+              if(BETA_IMAGE_META[fixedSpecial])return fixedSpecial;
+          }
           if(type==='minister'){
               const royal=betaRoyalPersonForMinister(state,person);
               if(royal)return betaRoyalPortraitId(state,assignments,royal,true);
@@ -235,6 +240,7 @@
           const asset=detail?meta?.portrait:(variant==='headshot'&&meta?.headshot?meta.headshot:meta?.thumbnail);
           const src=meta&&visible&&!failed?betaAssetUrl(asset):BETA_SILHOUETTE;
           return <img ref={node} src={src} alt={label||'人物立繪'} loading={detail?'eager':'lazy'} decoding="async" onError={()=>setFailed(true)}
+              data-portrait-id={variant==='headshot'?portraitId:undefined}
               onClick={onClick||undefined}
               className={className+' beta-character-image '+(variant==='headshot'?'beta-headshot-image '+(meta?.kind?`beta-headshot-${meta.kind}`:''):'')+(onClick?' cursor-pointer':'')}
               style={{objectFit:'contain'}}

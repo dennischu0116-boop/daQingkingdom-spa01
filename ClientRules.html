@@ -237,7 +237,22 @@
           military:{name:'武力專修',civil:0,military:4},
           balanced:{name:'文武兼修',civil:2,military:2}
       };
-      const academyAptitudeMultiplier = person => .75+Math.max(0,Math.min(100,Number(person?.aptitude)||0))/200;
+      const academyAptitudeMultiplier = person => {
+          const aptitude=Math.max(0,Number(person?.aptitude)||0);
+          return .75+.005*Math.min(100,aptitude)+.0025*Math.min(100,Math.max(0,aptitude-100))+
+              .00125*Math.min(100,Math.max(0,aptitude-200))+
+              .000625*Math.min(200,Math.max(0,aptitude-300))+
+              .0003125*Math.max(0,aptitude-500);
+      };
+      const imperialTrainingItemMultiplier=(state,person)=>{
+          const year=Number(state?.dynastyYear||state?.year)||1;
+          const teacher=Number(person?.itemTeacherUntilYear)>year ? .30 : 0;
+          const knownMothers=[...(state?.consorts||[]),...(state?.historicalConsorts||[]).flatMap(group=>group.consorts||[])];
+          const mother=knownMothers.find(consort=>consort.alive!==false&&
+              String(consort.royalConsortId||royalConsortIdOf(consort,rulerIdOf(state)))===String(person?.motherId));
+          const maternal=mother&&Number(mother.itemMotherUntilYear)>year ? .20 : 0;
+          return 1+teacher+maternal;
+      };
       const academyTalentMultiplier = (person,courseKey) => {
           const talent=person?.isRoyalChild || person?.royalId ? getChildEducationTalent(person) : ministerEducationTalent(person);
           return talent==='balanced' ? (courseKey==='balanced'?1.1:1) : talent===courseKey?1.1:courseKey==='balanced'?1:.9;
@@ -273,7 +288,8 @@
           const courses = minister ? MINISTER_TRAINING_COURSES : ACADEMY_COURSES;
           const base = courses[courseKey] || courses.balanced;
           const multiplier = ((state?.unlockedTechs || []).includes('modern_academy') ? 1.2 : 1)*
-              (person?academyAptitudeMultiplier(person)*academyTalentMultiplier(person,courseKey):1);
+              (person?academyAptitudeMultiplier(person)*academyTalentMultiplier(person,courseKey)*
+                  imperialTrainingItemMultiplier(state,person):1);
           const crown=(state?.childrenList||[]).find(child=>String(child.id)===String(state?.crownPrinceId));
           const isCrown=!minister&&!!crown&&!!person&&String(person.royalId||person.id)===String(crown.royalId||crown.id);
           return {...base,civil:base.civil*multiplier*(person?academyDecayMultiplier(safeAcademyAbility(person.civil)):1)*
@@ -294,15 +310,18 @@
       };
       // 手動進修固定成長1點，再依資質進行7次獨立加成判定；皇家書院年度訓練不受此公式影響。
       const getMinisterStudyTier = minister => {
-          const aptitude = Math.max(0, Math.min(100, Number(minister?.aptitude) || 0));
+          const aptitude = Math.max(0,Number(minister?.aptitude)||0);
           const label = aptitude < 20 ? '基礎' : aptitude < 40 ? '普通' : aptitude < 60 ? '良好' : aptitude < 80 ? '優秀' : '卓越';
-          return {label,aptitude,minGain:1,maxGain:8,expectedGain:1+7*(aptitude/100)};
+          const multiplier=Math.max(1,academyAptitudeMultiplier(minister)/1.25);
+          return {label,aptitude,minGain:1,maxGain:Math.round(8*multiplier),
+              expectedGain:(1+7*Math.min(100,aptitude)/100)*multiplier};
       };
-      const rollMinisterStudyGain = minister => {
-          const probability = getMinisterStudyTier(minister).aptitude / 100;
+      const rollMinisterStudyGain = (minister,state=null) => {
+          const probability = Math.min(1,getMinisterStudyTier(minister).aptitude / 100);
           let gain = 1;
           for (let i=0;i<7;i++) if (Math.random()<probability) gain++;
-          return gain;
+          return Math.max(1,Math.round(gain*Math.max(1,academyAptitudeMultiplier(minister)/1.25)*
+              imperialTrainingItemMultiplier(state,minister)));
       };
       const settleMinisterTrainingYear = (state, ministers, nextDynastyYear, availableSilver=state.treasury) => {
           const targetYear = Math.max(1, Number(nextDynastyYear) || 1);
@@ -508,7 +527,7 @@
 
       // 生育值為 1～100，舊存檔以妃嬪 ID 固定推算，不會每次重開改變。
       const getFertility = (consort) => {
-          if (Number.isFinite(Number(consort.fertility)) && consort.fertility !== undefined && consort.fertility !== null) return Math.max(1, Math.min(100, Math.round(Number(consort.fertility))));
+          if (Number.isFinite(Number(consort.fertility)) && consort.fertility !== undefined && consort.fertility !== null) return Math.max(1, Math.round(Number(consort.fertility)));
           const seed = String(consort.id ?? consort.name ?? 'unknown');
           let hash = 2166136261;
           for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
@@ -614,7 +633,8 @@
           const royalId=royalNewId('royal'), childId=royalNewId('child');
           const specialMother=mother.specialConsortId==='zhen_mi' && activeSpecialConsort(state,'zhen_mi') &&
               (state.consorts||[]).some(c=>String(c.id)===String(mother.id));
-          const aptitude=Math.min(100,Math.round(20+fertility*.55+Math.random()*25)+(specialMother?scaledSpecialConsortValue(state,'zhen_mi',6):0));
+          const aptitude=Math.round(20+fertility*.55+Math.random()*25)+(specialMother?scaledSpecialConsortValue(state,'zhen_mi',6):0)+
+              Math.max(0,Number(mother.nextBirthAptitude)||0);
           const civil=Math.round(5+fertility/9+Math.random()*5)+(specialMother?scaledSpecialConsortValue(state,'zhen_mi',8):0);
           const military=Math.round(5+fertility/9+Math.random()*5)+(specialMother?scaledSpecialConsortValue(state,'zhen_mi',5):0);
           const educationTalent=rollNewChildEducationTalent(aptitude);
@@ -646,7 +666,10 @@
                       {id:royalNewId('haremNews'),title:'冷宮哀報・皇嗣未保',
                        text:`太醫院沉痛奏報，${mother.name}因胎象不穩未能保住腹中皇嗣。內廷已將此事記入史冊，請皇上御覽。`}]},
                       `【後宮哀訊】${mother.name}未能保住腹中皇嗣（冷宮安胎風險）。`);
-              } else state=createRoyalBaby(state,mother);
+              } else {
+                  state=createRoyalBaby(state,mother);
+                  updated.nextBirthAptitude=0;
+              }
               return updated;
           };
           const current=state.consorts||[];
@@ -865,7 +888,7 @@
                   next.pendingPalaceEvent={...event,step:'decisionResult',resultText:text};
               } else {
                   next=investigatePalaceCase(next,event.id,action==='investigateFull'?'full':'simple');
-                  // 調查輔助流程可能進入裁決階段，否則在此結束事件。
+                  // investigation helper may set a sentencing stage; otherwise the event finishes.
               }
           } else if (event.step==='sentence') {
               const item=(next.palaceCases||[]).find(c=>String(c.id)===String(event.id));
@@ -907,6 +930,8 @@
       };
       const normalizeLoadedGame = (raw) => {
           if (!raw || typeof raw !== 'object' || !raw.gameState || typeof raw.gameState !== 'object') return null;
+          // 未知的未來資料版本必須保留原檔；不能將其當舊檔覆寫。
+          if (expeditionHasUnsupportedVersion(raw.gameState)) return null;
           const saved = sanitizeAppointments(normalizeTerritoryState(
               migrateLegacyConsortNames(ensureMinisterAges(cleanGameStateForSave(raw.gameState)))));
           const missingGameId=!saved.gameId;
@@ -959,16 +984,17 @@
               return [id,{...record,course,nextCourse}];
           }));
           return {
-              gameState: normalizeTechnologyState(normalizeCourtSystemState(normalizeChallengeState(normalizeCampaignState(normalizeEmperorAvatarState(normalizeRoyalState({
+              gameState: normalizeTechnologyState(normalizeCourtSystemState(normalizeExpeditionState(normalizeChallengeState(normalizeCampaignState(normalizeEmperorAvatarState(normalizeRoyalState({
                   ...INITIAL_STATE, ...saved,
                   campaignVersion:campaignRulesVersionOf(saved),
                   specialConsortRulesVersion:SPECIAL_CONSORT_RULES_VERSION,
-                  // 相容 v1.0.3 舊存檔：進度保留，但體力不得高於目前健康允許的上限。
-                  energy: Math.max(0, Math.min(getMaxEnergy(saved.health ?? INITIAL_STATE.health,saved),
-                      Number.isFinite(Number(saved.energy)) ? Math.round(Number(saved.energy)) : INITIAL_STATE.energy)),
+                  // 物品恢復的體力可高於自然年度上限；讀檔須保留餘額。
+                  energy: Math.max(0,Number.isFinite(Number(saved.energy)) ?
+                      Math.round(Number(saved.energy)) : INITIAL_STATE.energy),
                   population: roundPopulation(saved.population != null && Number.isFinite(Number(saved.population))
                       ? saved.population : INITIAL_STATE.population),
                   annualTaxRate: normalizeAnnualTaxRate(saved.annualTaxRate),
+                  nationalPolicies: normalizeNationalPolicies(saved.nationalPolicies),
                   lastForcedTaxDynastyYear: saved.lastForcedTaxDynastyYear != null && Number.isFinite(Number(saved.lastForcedTaxDynastyYear))
                       ? Number(saved.lastForcedTaxDynastyYear) : null,
                   consorts: (saved.consorts || INITIAL_STATE.consorts).map(makeConsort),
@@ -1027,14 +1053,17 @@
                   enemyDiplomacy:normalizeEnemyDiplomacy(saved.enemyDiplomacy),
                   royalMarriages:Array.isArray(saved.royalMarriages)?saved.royalMarriages:[],
                   pendingAnnualAffairs:(Array.isArray(saved.pendingAnnualAffairs)?saved.pendingAnnualAffairs:[]).filter(item=>
-                      item&&typeof item.id==='string'&&['disaster','tribute','border_raid'].includes(item.kind)).map(item=>({
+                      item&&typeof item.id==='string'&&['tribute','border_raid'].includes(item.kind)).map(item=>({
                           id:item.id,kind:item.kind,year:Math.max(1,Number(item.year)||Number(saved.dynastyYear)||1),
-                          ...(item.kind==='disaster'?{disasterId:ANNUAL_DISASTERS.some(disaster=>disaster.id===item.disasterId)?item.disasterId:'flood',
-                              provinceId:item.provinceId,provinceName:String(item.provinceName||'地方')}:{
-                              enemyId:ENEMIES.some(enemy=>enemy.id===item.enemyId)?item.enemyId:ENEMIES[0].id,enemyName:String(item.enemyName||enemyById(item.enemyId)?.name||'藩邦'),
-                              ...(item.kind==='border_raid'?{type:BORDER_RAID_MAP[item.type]?item.type:'R01',provinceId:item.provinceId||null,provinceName:String(item.provinceName||''),
-                                  losses:Object.fromEntries(['silver','stability','population','development','army'].map(key=>[key,Math.max(0,Math.min(1000000,Number(item.losses?.[key])||0))]))}:{})})
+                          enemyId:FOREIGN_LEGACY_DIPLOMACY_IDS[item.enemyId]||
+                              (item.enemyId==='dai_viet'?'foreign_dai_viet':item.enemyId),
+                          enemyName:String(item.enemyName||enemyById(item.enemyId)?.name||'藩邦'),
+                          ...(item.kind==='border_raid'?{type:BORDER_RAID_MAP[item.type]?item.type:'R01',provinceId:item.provinceId||null,
+                              provinceName:String(item.provinceName||''),
+                              losses:Object.fromEntries(['silver','stability','population','development','army'].map(key=>
+                                  [key,Math.max(0,Math.min(1000000,Number(item.losses?.[key])||0))]))}:{})
                       })).slice(0,3),
+                  pendingShopNotice:normalizePendingShopNotice(saved.pendingShopNotice),
                   activeBorderCrises:normalizeActiveBorderCrises(saved.activeBorderCrises),
                   lastBorderRaidYear:saved.lastBorderRaidYear!=null&&Number.isFinite(Number(saved.lastBorderRaidYear))?Number(saved.lastBorderRaidYear):null,
                   lastNationalInvasionYear:saved.lastNationalInvasionYear!=null&&Number.isFinite(Number(saved.lastNationalInvasionYear))?Number(saved.lastNationalInvasionYear):null,
@@ -1042,7 +1071,7 @@
                   lastForeignTributeYear:saved.lastForeignTributeYear!=null&&Number.isFinite(Number(saved.lastForeignTributeYear))?Number(saved.lastForeignTributeYear):null,
                   pendingBattleLines:sanitizePendingBattleLines(Array.isArray(saved.pendingBattleLines)?saved.pendingBattleLines:
                       (saved.incomingInvasion?[{id:royalNewId('battle_line'),provinceId:saved.incomingInvasion.provinceId,
-                          provinceName:saved.incomingInvasion.provinceName,attackers:[{enemyId:ENEMIES.find(e=>e.name===saved.incomingInvasion.name)?.id||'hui',
+                          provinceName:saved.incomingInvasion.provinceName,attackers:[{enemyId:FOREIGN_NATIONS.find(e=>e.name===saved.incomingInvasion.name)?.id||ENEMIES.find(e=>e.name===saved.incomingInvasion.name)?.id||'hui',
                               name:saved.incomingInvasion.name,strength:Number(saved.incomingInvasion.strength)||100}],
                           assignedTroops:0,commanderId:null,viceId:null,strategistId:null,abandon:false}]:[]),saved),
                   incomingInvasion:null,
@@ -1076,7 +1105,7 @@
                   unlockedAchievements: saved.unlockedAchievements || [],
                   statsHistory: saved.statsHistory || INITIAL_STATE.statsHistory,
                   corruptionRate: normalizeCorruptionRate(saved.corruptionRate)
-              })))))),
+              }))))))),
               logs: Array.isArray(raw.logs) ? raw.logs : [],
               betaPortraitAssignments: raw.betaPortraitAssignments && typeof raw.betaPortraitAssignments==='object'
                   ? raw.betaPortraitAssignments

@@ -1,0 +1,52 @@
+      // 城市圖片只依既有發展度選擇，不在存檔新增視覺狀態。
+      const CITY_IMAGE_BASE=String(globalThis.QING_CITY_ASSET_BASE || "https://dennischu0116-boop.github.io/dachikingdom/assets/cities/").replace(/\/?$/, "/");
+      const CITY_IMAGE_REVISION='20261210-fullbleed';
+      const CITY_IMAGE_NAMES={直隸:'beijing',京師:'beijing',江南:'jiangning',江寧:'jiangning',濟南:'jinan',太原:'taiyuan',開封:'kaifeng',西安:'xian',蘭州:'lanzhou',武昌:'wuchang',杭州:'hangzhou',成都:'chengdu',昆明:'kunming',廣州:'guangzhou'};
+      const CITY_DEVELOPMENT_TIERS=[
+          {level:1,min:0,label:'初成聚落',file:'tier-1.webp'},
+          {level:2,min:50,label:'鄉城漸興',file:'tier-2.webp'},
+          {level:3,min:100,label:'州府繁盛',file:'tier-3.webp'},
+          {level:4,min:150,label:'城闕鼎盛',file:'tier-4.webp'}
+      ];
+      const cityDevelopmentTier=development=>{
+          const points=Math.max(0,Number(development)||0);
+          return [...CITY_DEVELOPMENT_TIERS].reverse().find(tier=>points>=tier.min)||CITY_DEVELOPMENT_TIERS[0];
+      };
+      const cityTierImageUrl=(province,level)=>{
+          const tier=CITY_DEVELOPMENT_TIERS.find(item=>item.level===level)||CITY_DEVELOPMENT_TIERS[0];
+          const city=CITY_IMAGE_NAMES[province?.name];
+          return `${CITY_IMAGE_BASE}${city?`${city}-${tier.level}.webp`:tier.file}?v=${CITY_IMAGE_REVISION}`;
+      };
+      const CityDevelopmentImage=({province,size='large',appointments,children})=>{
+          const development=Math.max(0,Number(province.development)||0);
+          const tier=cityDevelopmentTier(development);
+          const next=CITY_DEVELOPMENT_TIERS.find(item=>item.min>development);
+          const previousLevel=useRef(tier.level);
+          const [promotion,setPromotion]=useState(null);
+          const [failedLevels,setFailedLevels]=useState({});
+          useLayoutEffect(()=>{
+              const from=previousLevel.current;
+              previousLevel.current=tier.level;
+              if(tier.level<=from){setPromotion(null);return;}
+              setPromotion({from,to:tier.level});
+              const timer=setTimeout(()=>setPromotion(null),1050);
+              return ()=>clearTimeout(timer);
+          },[tier.level]);
+          const imageFailed=level=>!!failedLevels[level];
+          const markFailed=level=>setFailedLevels(previous=>({...previous,[level]:true}));
+          const progress=next?Math.min(100,Math.round((development-tier.min)/(next.min-tier.min)*100)):100;
+          return <figure className={`city-tier-figure city-tier-size-${size}`} aria-label={`${province.name}城市發展`}>
+              {size!=='none'&&<div className="city-tier-art" role="img" aria-label={`${province.name}：${tier.label}城市景觀`}>
+                  <div className="city-tier-fallback"><span aria-hidden="true">🏯</span><span>{imageFailed(tier.level)?'城市圖片暫時無法載入':tier.label}</span></div>
+                  {!imageFailed(tier.level)&&<img src={cityTierImageUrl(province,tier.level)} alt="" loading="lazy" decoding="async" className={`city-tier-current ${promotion?'city-tier-current-upgrade':''}`} onError={()=>markFailed(tier.level)}/>}
+                  {promotion&&!imageFailed(promotion.from)&&<img src={cityTierImageUrl(province,promotion.from)} alt="" aria-hidden="true" className="city-tier-previous" onError={()=>markFailed(promotion.from)}/>}
+                  {promotion&&<div className="city-tier-upgrade" role="status">城市升級・{tier.label}</div>}
+              </div>}
+              <div className="city-tier-summary">
+                  <span className="city-tier-caption"><span><b>第 {tier.level} 級・{tier.label}</b>　發展 {development}</span><span>{next?`距第 ${next.level} 級還差 ${next.min-development}`:'已達最高圖像等級'}</span></span>
+                  <div className="city-tier-progress" role="progressbar" aria-label={`${province.name}城市圖像升級進度`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}><span style={{width:`${progress}%`}}/></div>
+              </div>
+              {size==='medium'&&appointments&&<div className="city-tier-appointments">{appointments}</div>}
+              <div className="city-tier-controls">{children}</div>
+          </figure>;
+      };

@@ -7,17 +7,24 @@ const root = path.resolve(scriptDir, '..');
 const outputDir = path.join(root, 'src', 'generated');
 const fragments = [
   'ClientCore',
+  'ClientPolicies',
+  'ClientForeignNations',
+  'ClientExpedition',
   'ClientContent',
+  'ClientExpeditionC',
+  'ClientDynastyLeaderboard',
   'ClientShell',
   'ClientRules',
   'ClientCourt',
   'ImageBeta',
+  'ClientCityImages',
   'ClientPreferences',
   'ClientCinematics',
   'AppState',
   'AppModals',
   'AppGovernment',
   'AppRoyal',
+  'AppExpedition',
   'AppWarAndMain'
 ];
 
@@ -32,6 +39,9 @@ import { installFirebaseBridge } from '../firebase/bridge';
 globalThis.QING_IMAGE_BETA_ASSET_BASE = '/assets/characters/';
 globalThis.QING_AUDIO_ASSET_BASE = '/assets/audio/';
 globalThis.QING_CINEMATIC_ASSET_BASE = '/assets/cinematics/';
+globalThis.QING_CITY_ASSET_BASE = '/assets/cities/';
+globalThis.QING_FOREIGN_ASSET_BASE = '/assets/foreign/';
+globalThis.QING_ITEM_ASSET_BASE = '/assets/items/';
 installFirebaseBridge();
 `;
 
