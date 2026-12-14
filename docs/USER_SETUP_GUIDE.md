@@ -6,7 +6,7 @@
 
 這份文件只整理需要由專案擁有者親自完成的帳號、Firebase Console、密鑰與部署操作。程式已完成 React + Vite + TypeScript + Tailwind、Firebase Auth + Cloud Firestore 與 Firebase Hosting 架構。
 
-原始 `dachikingdom` repository 不會被修改。作業版應使用全新的 `dachikingdom-spa01` repository 與全新的 Firebase 專案。
+原始 `dachikingdom` repository 不會被修改。作業版使用全新的 `daQingkingdom-spa01` repository 與全新的 Firebase 專案。
 
 ## 密鑰安全規則
 
@@ -18,7 +18,7 @@
 
 ## 你需要完成的操作摘要
 
-- [ ] 建立空白公開 GitHub repository：`dachikingdom-spa01`
+- [x] 建立空白公開 GitHub repository：`daQingkingdom-spa01`
 - [ ] 建立 Firebase Spark 免費專案
 - [ ] 註冊 Firebase Web App 並取得六個設定值
 - [ ] Authentication 啟用 Google 與 Anonymous
@@ -34,7 +34,7 @@
 1. 登入 GitHub。
 2. 右上角選擇「＋」→「New repository」。
 3. Owner 選擇 `dennischu0116-boop`。
-4. Repository name 輸入 `dachikingdom-spa01`。
+4. Repository name 使用 `daQingkingdom-spa01`。
 5. Visibility 選擇 Public。
 6. 不要勾選 README、`.gitignore` 或 License，避免與已完成的本機 Git 歷史衝突。
 7. 按下「Create repository」。
@@ -43,14 +43,14 @@
 預期網址：
 
 ```text
-https://github.com/dennischu0116-boop/dachikingdom-spa01
+https://github.com/dennischu0116-boop/daQingkingdom-spa01
 ```
 
 ## 第二階段：建立 Firebase Spark 免費專案
 
 1. 開啟 `https://console.firebase.google.com/`。
 2. 選擇「建立專案」。
-3. 專案顯示名稱可填 `dachikingdom-spa01`。
+3. 專案顯示名稱可填 `daQingkingdom-spa01`。
 4. 記錄 Firebase 自動產生的 Project ID。Project ID 是全域唯一值，可能會附加數字。
 5. Google Analytics 可關閉；本作業不需要 Analytics。
 6. 確認方案為 Spark，不要升級 Blaze，也不需要輸入信用卡。
@@ -58,7 +58,7 @@ https://github.com/dennischu0116-boop/dachikingdom-spa01
 ## 第三階段：註冊 Firebase Web App
 
 1. 在 Firebase 專案首頁點選 Web 圖示 `</>`。
-2. App nickname 填 `dachikingdom-spa01-web`。
+2. App nickname 填 `daQingkingdom-spa01-web`。
 3. 註冊完成後，Firebase 會顯示 `firebaseConfig`。
 4. 將下列六個值填入 Word 文件的「Firebase Web App 設定整理表」：
    - `apiKey`
@@ -231,7 +231,7 @@ FIREBASE_SERVICE_ACCOUNT
 
 ## 第十二階段：正式驗收
 
-- [ ] GitHub repo 是新的 `dachikingdom-spa01`
+- [x] GitHub repo 是新的 `daQingkingdom-spa01`
 - [ ] 原 `dachikingdom` 沒有任何修改
 - [ ] `AGENTS.md` 存在且內容符合課堂規則
 - [ ] React + Vite + TypeScript + Tailwind 建置成功
