@@ -121,8 +121,15 @@ async function gunzipFromBase64(value) {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).text();
 }
-async function encodePayload(payload) {
-  const json = JSON.stringify(payload);
+async function encodePayload(input) {
+  let json;
+  try {
+    json = JSON.stringify(input);
+  } catch {
+    throw new Error('遊戲存檔包含無法序列化的資料，請重新整理後再試。');
+  }
+  if (!json) throw new Error('遊戲存檔內容為空，無法上傳。');
+  const payload = JSON.parse(json);
   if (payloadBytes(json) <= 650_000) return { payload, payloadEncoding: 'object', payloadCompressed: '' };
   const compressed = await gzipToBase64(json);
   if (!compressed || payloadBytes(compressed) > 850_000) {
