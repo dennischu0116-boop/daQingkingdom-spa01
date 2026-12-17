@@ -825,6 +825,31 @@
         },[]);
 
         const beginCloudLogin = async (mode='popup') => {
+            const firebaseLogin=cloudConfig.provider==='firebase'&&globalThis.qingFirebase?.loginWithGoogle;
+            if(firebaseLogin){
+                setCloudBusy(true);setCloudStatus('正在開啟 Google 登入…');
+                setCloudLoginState('');setCloudAuthUrl('');
+                try{sessionStorage.removeItem('qing_cloud_oauth_state');}catch(ignore){}
+                try{
+                    const handoff=await firebaseLogin();
+                    if(!handoff?.ok||!handoff.sessionToken)throw new Error(handoff?.error||'Firebase 未回傳登入狀態');
+                    setBlockingLoadMessage('Google 帳號已授權，正在載入雲端槽位…');
+                    const result=await refreshCloudSlots(handoff.sessionToken);
+                    if(!result)throw new Error('雲端登入狀態已變更，請重新登入。');
+                    setCloudToken(handoff.sessionToken);setCloudUser(result.user||handoff.user||null);
+                    try{sessionStorage.setItem('qing_cloud_session',handoff.sessionToken);}catch(ignore){}
+                    const restored=restoreCloudBinding(result,handoff.sessionToken);
+                    if(!restored)setCloudStatus(`已登入：${result.user?.name||handoff.user?.name||'Google 玩家'}`);
+                    setShowCloudPanel(!restored||cloudSyncBlockedRef.current);
+                    showMessage('Google 帳號登入成功','success');
+                }catch(error){
+                    const authMessage=error?.code==='auth/popup-closed-by-user'?'登入視窗已關閉，請重新登入。':
+                        error?.code==='auth/popup-blocked'?'瀏覽器阻擋了 Google 登入視窗，請允許此網站開啟彈出式視窗。':
+                        error?.message||'無法開啟 Google 登入';
+                    setCloudStatus('Google 登入未完成');setShowCloudPanel(true);showMessage(authMessage,'error');
+                }finally{setBlockingLoadMessage('');setCloudBusy(false);}
+                return;
+            }
             const sameTab=mode==='same_tab';
             const popup=sameTab?null:window.open('about:blank','qing_google_login','popup,width=520,height=720');
             setCloudBusy(true);

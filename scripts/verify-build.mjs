@@ -37,6 +37,9 @@ for (const fragment of ['ClientPolicies.html', 'ClientForeignNations.html', 'Cli
   if (!generated.includes(`===== ${fragment} =====`)) throw new Error(`Generated React source missing ${fragment}`);
 }
 if (!generated.includes('const APP_VERSION = "v1.7.3"')) throw new Error('SPA is not built from game version v1.7.3');
+if (!generated.includes("cloudConfig.provider==='firebase'&&globalThis.qingFirebase?.loginWithGoogle")) {
+  throw new Error('Firebase Google login is not wired into the v1.7.3 cloud panel');
+}
 for (const method of ['submitDynastyLeaderboardScore', 'getDynastyLeaderboard',
   'getDynastyLeaderboardAvatar', 'getExpeditionLeaderboard']) {
   if (!firebaseBridge.includes(method)) throw new Error(`Firebase bridge missing ${method}`);
