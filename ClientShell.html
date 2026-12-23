@@ -1,37 +1,52 @@
-      const qingCloudGas = (method, ...args) => new Promise((resolve, reject) => {
-          if (typeof google === 'undefined' || !google.script?.run) {
-              reject(new Error('雲端功能只能在正式的 Google Apps Script 網頁中使用。'));
-              return;
+      const qingPagesGame = globalThis.QING_PAGES_GAME === true;
+      const qingServerAvailable = () => qingPagesGame || (typeof google !== 'undefined' && !!google.script?.run);
+      const qingGameApi = (method, ...args) => {
+          if (qingPagesGame) {
+              return fetch('/api/game', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ method, args })
+              }).then(async response => {
+                  const result = await response.json().catch(() => null);
+                  if (!response.ok || !result || !Object.hasOwn(result, 'data')) {
+                      throw new Error(result?.error || '遊戲雲端服務暫時無法連線。');
+                  }
+                  return result.data;
+              });
           }
-          const runner = google.script.run
-              .withSuccessHandler(result => {
-                  if(result && result.ok === false) {
-                      const error=new Error(result.error || '雲端操作失敗');
-                      error.conflict=!!result.conflict;
-                      reject(error);
-                  } else resolve(result);
-              })
-              .withFailureHandler(error => reject(new Error(error?.message || String(error || '雲端服務連線失敗'))));
-          try {
-              if (method === 'getCloudPublicConfig') runner.getCloudPublicConfig();
-              else if (method === 'getGoogleAuthUrl') runner.getGoogleAuthUrl(...args);
-              else if (method === 'consumeCloudLoginHandoff') runner.consumeCloudLoginHandoff(...args);
-              else if (method === 'logoutCloudSession') runner.logoutCloudSession(...args);
-              else if (method === 'listCloudSaves') runner.listCloudSaves(...args);
-              else if (method === 'loadCloudSave') runner.loadCloudSave(...args);
-              else if (method === 'saveCloudGame') runner.saveCloudGame(...args);
-              else if (method === 'renameCloudSave') runner.renameCloudSave(...args);
-              else if (method === 'deleteCloudSave') runner.deleteCloudSave(...args);
-              else if (method === 'getAnnouncements') runner.getAnnouncements(...args);
-              else if (method === 'listAnnouncementAdmin') runner.listAnnouncementAdmin(...args);
-              else if (method === 'canManageAnnouncements') runner.canManageAnnouncements(...args);
-              else if (method === 'saveAnnouncement') runner.saveAnnouncement(...args);
-              else if (method === 'deleteAnnouncement') runner.deleteAnnouncement(...args);
-              else reject(new Error('不支援的雲端操作。'));
-          } catch (error) {
-              reject(error);
+          return new Promise((resolve, reject) => {
+              if (!qingServerAvailable()) {
+                  reject(new Error('請由正式發佈的網頁開啟遊戲。'));
+                  return;
+              }
+              try {
+                  google.script.run.withSuccessHandler(resolve)
+                      .withFailureHandler(error => reject(new Error(error?.message || String(error || '雲端服務連線失敗'))))[method](...args);
+              } catch (error) { reject(error); }
+          });
+      };
+      const qingCloudGasOnce = async (method, ...args) => {
+          const result = await qingGameApi(method, ...args);
+          if (result && result.ok === false) {
+              const error=new Error(result.error || '雲端操作失敗');
+              error.conflict=!!result.conflict;
+              error.busy=!!result.busy;
+              error.historical=!!result.historical;
+              throw error;
           }
-      });
+          return result;
+      };
+      const qingCloudGas = async (method, ...args) => {
+          const rankedAttempt=method==='beginRankedAttempt'||method==='syncRankedAttempts';
+          const retryable=rankedAttempt||['listCloudSaves','loadCloudSave','saveCloudGame','renameCloudSave','deleteCloudSave'].includes(method);
+          const attempts=rankedAttempt?3:retryable?4:1;
+          for(let index=0;index<attempts;index++){
+              try{return await qingCloudGasOnce(method,...args);}
+              catch(error){
+                  if(!error.busy||index===attempts-1)throw error;
+                  await new Promise(resolve=>setTimeout(resolve,(rankedAttempt?400:800)*2**index));
+              }
+          }
+      };
 
       const emperorAvatarDataBytes=value=>{
           const encoded=String(value||'').split(',')[1]||'';
@@ -104,13 +119,21 @@
           </div>;
       };
 
+      const QING_SITE_CONTENT_LINKS = [
+          ['/about','遊戲介紹'],['/guide','玩法指南'],['/campaign','戰役規則'],['/cloud-save','雲端存檔'],
+          ['/faq','常見問題'],['/contact','聯絡方式'],['/terms','服務條款'],['/privacy','隱私權政策']
+      ];
+      const QingSiteContentNav = () => qingPagesGame ? <nav aria-label="網站內容導覽" className="start-site-content-nav">
+          <b>網站內容</b>
+          <div>{QING_SITE_CONTENT_LINKS.map(([href,label])=><a key={href} href={href} target="_blank" rel="noopener">{label}</a>)}</div>
+      </nav> : null;
+
       const StartScreen = ({ onStart, onSettings, onHelp, onUpdates, onAnnouncements, announcementCount, onCloud, cloudStatus, pendingCloudSlot, replacingCloudSlot, onCancelCloud, cloudBusy, cloudDraft, cloudOperation, audioMuted, onToggleAudio }) => {
           const [era, setEra] = useState(() => cloudDraft?.payload?.gameState?.eraName||generateRandomEraName());
           const [name, setName] = useState(() => cloudDraft?.payload?.gameState?.playerName||generateRandomEmperorName());
           const [avatar,setAvatar]=useState(()=>cloudDraft?.payload?.gameState?.emperorAvatar||emperorBuiltinAvatar(EMPEROR_AVATAR_IDS[0]));
           const [avatarAssets,setAvatarAssets]=useState(()=>cloudDraft?.payload?.gameState?.emperorAvatarAssets||{});
           const [gameMode,setGameMode]=useState(()=>cloudDraft?.payload?.gameState?.gameMode==='challenge'?'challenge':'standard');
-          const [campaignVersion,setCampaignVersion]=useState(()=>cloudDraft?campaignRulesVersionOf(cloudDraft.payload?.gameState):CAMPAIGN_RULES_VERSION);
           const [challengeConfig,setChallengeConfig]=useState(()=>normalizeChallengeConfig(cloudDraft?.payload?.gameState?.challengeConfig));
           const changeAvatar=(next,newAssets)=>{setAvatar(next);setAvatarAssets(next.kind==='custom'?{...avatarAssets,...newAssets}:{});};
           const randomizeBoth = () => { setEra(generateRandomEraName()); setName(generateRandomEmperorName()); };
@@ -131,7 +154,8 @@
                       </div>
                       </header>
                       {pendingCloudSlot&&<div className="start-screen-cloud-note rounded border border-sky-400 bg-sky-950/60 p-3 text-sm text-sky-100">☁️ {replacingCloudSlot?`新遊戲將沿用並覆蓋雲端槽位 ${pendingCloudSlot}`:`新遊戲目標為雲端槽位 ${pendingCloudSlot}`}。雲端寫入成功後才會取代目前進度。</div>}
-                      <fieldset disabled={cloudBusy||!!cloudDraft} className="start-screen-fieldset text-left">
+                      <div className="start-screen-scroll text-left" role="region" aria-label="新遊戲設定" tabIndex={0}>
+                      <fieldset disabled={cloudBusy||!!cloudDraft} className="start-screen-fields">
                         <div className="start-screen-layout">
                           <div className="start-screen-primary">
                           <div className="start-screen-mode">
@@ -141,12 +165,8 @@
                                   <button type="button" onClick={()=>setGameMode('challenge')} className={`rounded-lg border-2 p-3 text-left ${gameMode==='challenge'?'border-red-300 bg-red-700/50':'border-stone-600 bg-stone-900/40'}`}><b className="block">🔥 挑戰模式</b><span className="text-[11px] text-amber-100/75">自選負面效果，成績獨立計算</span></button>
                               </div>
                           </div>
-                          <div className="start-war-rules">
-                              <label className="block text-xs font-bold text-yellow-200 mb-2">戰爭規則（登基後永久鎖定）</label>
-                              <div className="grid grid-cols-2 gap-2">
-                                  <button type="button" onClick={()=>setCampaignVersion(CAMPAIGN_RULES_VERSION)} className={`rounded-lg border-2 p-3 text-left ${campaignVersion===CAMPAIGN_RULES_VERSION?'border-emerald-300 bg-emerald-800/55':'border-stone-600 bg-stone-900/40'}`}><b className="block">🗺️ 新版25關戰役制</b><span className="text-[11px] text-amber-100/75">分段進攻、情報與前線反攻</span></button>
-                                  <button type="button" onClick={()=>setCampaignVersion(0)} className={`rounded-lg border-2 p-3 text-left ${campaignVersion===0?'border-sky-300 bg-sky-900/55':'border-stone-600 bg-stone-900/40'}`}><b className="block">⚔️ 經典10區單戰制</b><span className="text-[11px] text-amber-100/75">每區一戰，直接取得城市</span></button>
-                              </div>
+                          <div className="start-war-rules rounded-lg border border-emerald-300/60 bg-emerald-900/30 p-3 text-sm">
+                              <b className="block">🗺️ 25關戰役制</b><span className="text-[11px] text-amber-100/75">新王朝使用25關；既有經典10關存檔仍可繼續遊玩。</span>
                           </div>
                           {gameMode==='challenge'&&<div className="start-challenge-panel rounded-xl border-2 border-red-400/70 bg-stone-950/55 p-3">
                               <div className="flex items-center justify-between gap-3 mb-3"><div><b className="text-red-100">挑戰條件</b><p className="text-[11px] text-amber-100/70">至少選擇一項；登基後永久鎖定。</p></div><span className={`rounded-full border px-3 py-1 text-xs font-bold ${challengeTier.color}`}>{challengeTier.label}・{challengePoints}分</span></div>
@@ -179,8 +199,10 @@
                           </aside>
                         </div>
                       </fieldset>
-                      <div className="start-screen-actions"><button disabled={cloudBusy||(gameMode==='challenge'&&challengePoints<=0)} onClick={() => onStart(era,name,{avatar,assets:avatarAssets,gameMode,challengeConfig,campaignVersion})} className="w-full bg-yellow-600 text-white py-3 rounded font-bold text-lg shadow-lg hover:bg-yellow-500 transition-transform hover:scale-[1.01] disabled:opacity-40 disabled:cursor-not-allowed">{cloudBusy?cloudOperation:pendingCloudSlot?(replacingCloudSlot?'登基並覆蓋原槽位':cloudDraft?'重試建立雲端存檔':gameMode==='challenge'?`開始${challengeTier.label}挑戰（建立雲端新遊戲）`:'登基大典（建立雲端新遊戲）'):gameMode==='challenge'?(challengePoints?`開始${challengeTier.label}挑戰（${challengePoints}分）`:'請先選擇至少一項挑戰條件'):'登基大典（開始新遊戲）'}</button>
+                      </div>
+                      <div className="start-screen-actions"><button disabled={cloudBusy||(gameMode==='challenge'&&challengePoints<=0)} onClick={() => onStart(era,name,{avatar,assets:avatarAssets,gameMode,challengeConfig,campaignVersion:CAMPAIGN_RULES_VERSION})} className="w-full bg-yellow-600 text-white py-3 rounded font-bold text-lg shadow-lg hover:bg-yellow-500 transition-transform hover:scale-[1.01] disabled:opacity-40 disabled:cursor-not-allowed">{cloudBusy?cloudOperation:pendingCloudSlot?(replacingCloudSlot?'登基並覆蓋原槽位':cloudDraft?'重試建立雲端存檔':gameMode==='challenge'?`開始${challengeTier.label}挑戰（建立雲端新遊戲）`:'登基大典（建立雲端新遊戲）'):gameMode==='challenge'?(challengePoints?`開始${challengeTier.label}挑戰（${challengePoints}分）`:'請先選擇至少一項挑戰條件'):'登基大典（開始新遊戲）'}</button>
                       {pendingCloudSlot&&<button type="button" disabled={cloudBusy} onClick={onCancelCloud} className="mt-2 w-full rounded border border-amber-500 px-3 py-2 text-sm disabled:opacity-50">{replacingCloudSlot?'保留原結局並取消':'取消建立'}</button>}</div>
+                      <QingSiteContentNav />
                   </div>
               </div>
           );
@@ -239,11 +261,24 @@
           const [inputVal, setInputVal] = useState('');
           const [error, setError] = useState('');
           const [reading, setReading] = useState(false);
+          const [preview,setPreview]=useState(null);
           const fileRef = useRef(null);
-          const submitImport = () => {
+          const inspect=text=>{
+              try{
+                  const parsed=decodeSaveText(text),loaded=normalizeLoadedGame(parsed);
+                  if(!loaded?.gameState||!Array.isArray(loaded.gameState.ministers)||!Array.isArray(loaded.gameState.provinces))throw new Error('備份缺少完整遊戲資料。');
+                  const state=loaded.gameState;
+                  setPreview({dynastyId:String(state.dynastyId||'dynasty_'+state.gameId),gameId:String(state.gameId||''),eraName:state.eraName||'本朝',year:state.year||1,emperor:state.playerName||'皇帝',treasury:Math.round(Number(state.treasury)||0),gameMode:state.gameMode,challengePoints:state.challengePoints});
+                  setError('');
+              }catch(err){setPreview(null);setError(err.message||'無法解析備份。');}
+          };
+          const submitImport = async () => {
               setError('');
-              const result = onImport(inputVal);
-              if (result && !result.ok) setError(result.error || '讀檔失敗');
+              if(!preview){inspect(inputVal);return;}
+              setReading(true);
+              try{const result=await onImport(inputVal);if(result&&!result.ok&&!result.cancelled)setError(result.error||'讀檔失敗');}
+              catch(err){setError(err.message||'讀檔失敗');}
+              finally{setReading(false);}
           };
           const loadFile = (event) => {
               const file = event.target.files?.[0];
@@ -254,8 +289,7 @@
               reader.onload = () => {
                   const text=String(reader.result || '');
                   setInputVal(text);
-                  const result=onImport(text);
-                  if(result&&!result.ok)setError(result.error||'讀檔失敗');
+                  inspect(text);
                   setReading(false);
               };
               reader.onerror = () => {
@@ -270,14 +304,15 @@
                   {reading&&<div className="fixed inset-0 z-[300] flex flex-col items-center justify-center gap-4 bg-amber-50 text-amber-950" role="status" aria-live="polite"><div className="h-12 w-12 animate-spin rounded-full border-4 border-amber-200 border-t-red-900"></div><h2 className="font-serif text-2xl font-bold">大清帝國載入中</h2><p>正在讀取並驗證備份檔…</p></div>}
                   <div className="bg-stone-100 p-6 rounded-lg max-w-lg w-full border-4 border-yellow-600 shadow-2xl">
                       <h3 className="text-2xl font-bold mb-4 text-yellow-900 font-serif text-center">導入存檔</h3>
-                      <p className="text-sm text-gray-600 mb-2">貼上完整的存檔代碼，或選擇先前下載的備份檔（支援舊版 Base64、新版代碼與 JSON）。</p>
-                      <textarea className="w-full h-36 p-2 border rounded bg-white text-xs font-mono mb-2 focus:border-yellow-500 focus:outline-none" value={inputVal} onChange={(e) => { setInputVal(e.target.value); setError(''); }} placeholder="貼上完整的存檔代碼..." />
+                      <p className="text-sm text-gray-600 mb-2">貼上存檔代碼，或選擇下載的備份檔。</p>
+                      <textarea className="w-full h-36 p-2 border rounded bg-white text-xs font-mono mb-2 focus:border-yellow-500 focus:outline-none" value={inputVal} onChange={(e) => { setInputVal(e.target.value);setPreview(null);setError(''); }} placeholder="貼上完整的存檔代碼..." />
                       <input ref={fileRef} type="file" accept=".txt,.json,text/plain,application/json" onChange={loadFile} className="hidden" />
                       <button type="button" onClick={() => fileRef.current?.click()} className="w-full mb-3 bg-indigo-100 text-indigo-900 border border-indigo-300 py-2 rounded font-bold hover:bg-indigo-200">📁 選擇備份檔（TXT / JSON）</button>
                       {error && <div role="alert" className="mb-3 p-2 text-sm rounded bg-red-50 border border-red-300 text-red-800 break-words">{error}</div>}
+                      {preview&&<div className="mb-3 rounded border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950"><b>備份預覽</b><p>{preview.eraName}{preview.year}年・{preview.emperor}・{saveModeLabel(preview)}・國庫 {preview.treasury.toLocaleString()}兩</p><p className="mt-1 text-xs">載入後會進入這份進度，雲端存檔不變。</p></div>}
                       <div className="flex gap-3">
                           <button onClick={onClose} className="flex-1 bg-gray-300 text-gray-700 py-2 rounded font-bold hover:bg-gray-400">取消</button>
-                          <button disabled={reading || !inputVal.trim()} onClick={submitImport} className="flex-1 bg-yellow-600 disabled:opacity-50 text-white py-2 rounded font-bold hover:bg-yellow-500">{reading ? '讀取檔案中...' : '確認導入'}</button>
+                          <button disabled={reading || !inputVal.trim()} onClick={submitImport} className="flex-1 bg-yellow-600 disabled:opacity-50 text-white py-2 rounded font-bold hover:bg-yellow-500">{reading?'處理中…':preview?'載入備份並進入遊戲':'檢查備份'}</button>
                       </div>
                   </div>
               </div>
@@ -326,6 +361,60 @@
 
       // 自動存檔：同步寫入同一瀏覽器的 localStorage，不依賴 Google Drive。
       const QING_SAVE_KEY = 'qing_saveData';
+      // 切換王朝前另存目前完整網頁存檔；不修改既有自動存檔格式或雲端槽位。
+      const QING_RECOVERY_KEY = 'qing_save_recovery_v175';
+      const recoveryDatabase=()=>new Promise((resolve,reject)=>{
+          if(!window.indexedDB){reject(new Error('IndexedDB unavailable'));return;}
+          const request=indexedDB.open('qing_save_recovery',1);
+          request.onupgradeneeded=()=>request.result.createObjectStore('snapshots');
+          request.onsuccess=()=>resolve(request.result);
+          request.onerror=()=>reject(request.error);
+      });
+      const listRecoverySaves=async()=>{
+          let local=[];
+          try{const value=JSON.parse(localStorage.getItem(QING_RECOVERY_KEY)||'null');local=Array.isArray(value)?value:value?[value]:[];}catch(error){}
+          let stored=[];
+          try{
+              const database=await recoveryDatabase();
+              stored=await new Promise((resolve,reject)=>{const transaction=database.transaction('snapshots','readonly');
+                  const request=transaction.objectStore('snapshots').getAll();
+                  request.onsuccess=()=>resolve(request.result||[]);request.onerror=()=>reject(request.error);
+                  transaction.oncomplete=()=>database.close();});
+          }catch(error){}
+          const byId=new Map();
+          [...local,...stored].forEach(record=>{
+              if(!record?.payload)return;
+              const id=record.id||`legacy:${record.savedAt}`;
+              if(!byId.has(id)||Number(byId.get(id).savedAt)<Number(record.savedAt))byId.set(id,{...record,id});
+          });
+          return [...byId.values()].sort((a,b)=>Number(b.savedAt)-Number(a.savedAt));
+      };
+      const readRecoverySave=async()=> (await listRecoverySaves())[0]||null;
+      const preserveLocalBeforeSwitch=async currentPayload=>{
+          const text=currentPayload?JSON.stringify(currentPayload):localStorage.getItem(QING_SAVE_KEY);
+          if(!text)throw new Error('目前網頁進度沒有可核對的本機存檔，已停止切換。');
+          const parsed=JSON.parse(text);
+          if(!normalizeLoadedGame(parsed))throw new Error('目前網頁存檔無法驗證，已停止切換以保護原檔。');
+          try{
+              if(currentPayload){
+                  writeLocalGameSave(text);
+                  if(localStorage.getItem(QING_SAVE_KEY)!==text)throw new Error('本機存檔回讀不符。');
+              }
+              const state=normalizeLoadedGame(parsed).gameState;
+              const record={id:`${state.dynastyId||'dynasty_'+state.gameId}:${state.gameId}`,savedAt:Date.now(),payload:text};
+              try{
+                  const database=await recoveryDatabase();
+                  await new Promise((resolve,reject)=>{const transaction=database.transaction('snapshots','readwrite');
+                      transaction.objectStore('snapshots').put(record,record.id);
+                      transaction.oncomplete=()=>{database.close();resolve();};transaction.onerror=()=>reject(transaction.error);});
+              }catch(error){
+                  const records=(await listRecoverySaves()).filter(value=>value.id!==record.id);
+                  localStorage.setItem(QING_RECOVERY_KEY,JSON.stringify([record,...records]));
+              }
+              if(!(await listRecoverySaves()).some(value=>value.id===record.id&&value.payload===text))throw new Error('復原資料核對失敗');
+          }catch(error){throw new Error('無法保留目前網頁進度，請先下載備份並檢查瀏覽器儲存空間；原進度未切換。');}
+          return true;
+      };
       const expeditionUnknownLocalSave=()=>{
           try{const text=localStorage.getItem(QING_SAVE_KEY);return !!text&&expeditionHasUnsupportedVersion(JSON.parse(text)?.gameState);}
           catch(error){return false;}
@@ -359,6 +448,13 @@
           const lastCompositionEnd=useRef(-Infinity);
           const isPrompt=dialog.type==='prompt';
           const danger=dialog.danger!==false;
+          const progressCards=Array.isArray(dialog.progressCards)?dialog.progressCards:[];
+          const progressActions=Array.isArray(dialog.progressActions)&&dialog.progressActions.length===progressCards.length?dialog.progressActions:[];
+          const progressNumber=value=>value==null||!Number.isFinite(Number(value))?'未記錄':Number(value).toLocaleString('zh-TW');
+          const progressTime=value=>{
+              const date=new Date(Number(value));
+              return Number(value)>0&&!Number.isNaN(date.getTime())?date.toLocaleString('zh-TW',{hour12:false}):'未記錄';
+          };
           const submit=()=>{
               if(!composing.current)onResolve(isPrompt?input.current.value:true);
           };
@@ -372,19 +468,30 @@
               submit();
           };
           return <div className="fixed inset-0 z-[260] bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="game-dialog-title">
-              <div className={`w-full max-w-md overflow-hidden rounded-xl border-4 bg-[#fffdf5] shadow-2xl ${danger?'border-red-900':'border-amber-600'}`}>
+              <div className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-xl border-4 bg-[#fffdf5] shadow-2xl ${progressCards.length?'max-w-2xl':'max-w-md'} ${danger?'border-red-900':'border-amber-600'}`}>
                   <div className={`p-4 text-center ${danger?'bg-red-950 text-amber-50':'bg-amber-100 text-amber-950'}`}><h2 id="game-dialog-title" className="font-serif text-2xl font-bold">{dialog.title||(isPrompt?'✍️ 御前輸入':'📜 御前確認')}</h2></div>
-                  <div className="p-5"><p id="game-dialog-message" className="whitespace-pre-wrap text-sm leading-7 text-stone-800">{dialog.message}</p>
+                  <div className="min-h-0 overflow-y-auto p-5"><p id="game-dialog-message" className="whitespace-pre-wrap text-sm leading-7 text-stone-800">{dialog.message}</p>
+                      {dialog.warning&&<p role="alert" className="mt-3 rounded border border-red-400 bg-red-50 p-3 text-sm font-bold text-red-950">{dialog.warning}</p>}
+                      {!!progressCards.length&&<div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">{progressCards.map((card,index)=><section key={`${card.label}-${index}`} className="flex flex-col rounded-lg border-2 border-amber-300 bg-white p-3 text-sm text-stone-800">
+                          <h3 className="font-bold text-red-950">{card.label}</h3>
+                          <p className="mt-2 rounded bg-amber-50 px-2 py-1 font-bold">最後存檔：{progressTime(card.savedAt)}</p>
+                          <p className="mt-2">{card.eraName||'年號未記錄'}{card.year||'？'}年・{card.emperorName||'皇帝未記錄'}</p>
+                          <p>王朝第 {progressNumber(card.dynastyYear)} 年・{card.mode||'模式未記錄'}</p>
+                          <p className="mt-2">國庫 {progressNumber(card.treasury)} 兩・兵力 {progressNumber(card.army)} 千</p>
+                          <p>持有城市 {progressNumber(card.provinceCount)}・國內關卡 {progressNumber(card.domesticCleared)}/{progressNumber(card.domesticTotal)}</p>
+                          <p>域外征服 {progressNumber(card.expeditionCountries)}/{progressNumber(card.expeditionCountryTotal)} 國・無盡最高第 {progressNumber(card.endlessHighest)} 關</p>
+                          {progressActions[index]&&<button type="button" onClick={()=>onResolve(progressActions[index].value)} className={`mt-4 min-h-[44px] w-full rounded px-3 py-2 font-bold text-white ${index===0?'bg-emerald-800':'bg-red-900'}`}>{progressActions[index].label}</button>}
+                      </section>)}</div>}
                       {isPrompt&&<input ref={input} autoFocus lang="zh-Hant" aria-labelledby="game-dialog-message" defaultValue={dialog.value} maxLength={dialog.maxLength||100}
                           onCompositionStart={()=>{composing.current=true;}}
                           onCompositionEnd={event=>{composing.current=false;lastCompositionEnd.current=event.timeStamp;}}
                           onKeyDown={onPromptKey} className="mt-4 w-full rounded border-2 border-amber-300 bg-white p-3 text-stone-900 outline-none focus:border-amber-600" />}
                   </div>
-                  <div className={`grid ${dialog.alternateLabel?'grid-cols-2':dialog.thirdLabel?'grid-cols-1 sm:grid-cols-3':'grid-cols-2'} gap-3 border-t bg-white p-4`}>
+                  <div className={`grid shrink-0 ${progressActions.length?(dialog.thirdLabel?'grid-cols-1 sm:grid-cols-2':'grid-cols-1'):dialog.alternateLabel?'grid-cols-2':dialog.thirdLabel?'grid-cols-1 sm:grid-cols-3':'grid-cols-2'} gap-3 border-t bg-white p-4`}>
                       <button onClick={()=>onResolve(isPrompt?null:false)} className="rounded bg-stone-200 px-4 py-3 font-bold text-stone-800">{dialog.cancelLabel||'取消'}</button>
                       {dialog.thirdLabel&&<button onClick={()=>onResolve('third')} className="rounded bg-indigo-700 px-4 py-3 font-bold text-white">{dialog.thirdLabel}</button>}
-                      {dialog.alternateLabel&&<button onClick={()=>onResolve('alternate')} className="rounded bg-stone-700 px-4 py-3 font-bold text-white">{dialog.alternateLabel}</button>}
-                      <button onPointerDown={event=>{if(composing.current)event.preventDefault();}} onClick={submit} className={`rounded px-4 py-3 font-bold text-white ${danger?'bg-red-900':'bg-amber-700'}`}>{dialog.confirmLabel||'確定'}</button>
+                      {!progressActions.length&&dialog.alternateLabel&&<button onClick={()=>onResolve('alternate')} className="rounded bg-stone-700 px-4 py-3 font-bold text-white">{dialog.alternateLabel}</button>}
+                      {!progressActions.length&&<button onPointerDown={event=>{if(composing.current)event.preventDefault();}} onClick={submit} className={`rounded px-4 py-3 font-bold text-white ${danger?'bg-red-900':'bg-amber-700'}`}>{dialog.confirmLabel||'確定'}</button>}
                   </div>
               </div>
           </div>;

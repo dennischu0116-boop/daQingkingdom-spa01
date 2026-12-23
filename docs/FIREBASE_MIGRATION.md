@@ -6,7 +6,8 @@
 | Apps Script OAuth2 | Firebase Authentication | Google 登入由 Firebase SDK 處理 |
 | Drive JSON 雲端存檔 | `users/{uid}/saves/{slot}` | 五槽、revision 與 slot identity 衝突保護皆保留 |
 | Google Sheets 世界排行榜 | `leaderboards/{recordId}` | 公開讀取，寫入者只能更新自己的遊戲編號 |
-| Google Sheets 王朝／遠征排行榜 | `dynastyLeaderboards/{dynastyId}` | 保存 v1.7.3 王朝累積紀錄，遠征榜由王朝資料產生 |
+| Google Sheets 王朝／遠征排行榜 | `dynastyLeaderboards/{dynastyId}` | 保存 v1.7.10 王朝累積紀錄，遠征榜由王朝資料產生 |
+| Google Sheets 王朝挑戰回執 | `rankedAttempts/{dynastyId}` | 保存免費版的連續戰鬥序號與雜湊，不公開王朝密鑰 |
 | Script Properties 公告 | `announcements/{id}` | 公開只讀已發布公告；管理操作需 admin 文件 |
 | GAS 正式部署 | Firebase Hosting | `** → /index.html` SPA rewrite |
 
@@ -23,5 +24,6 @@
 - 存檔更新必須讓 revision 恰好加一，並維持原 slot identity。
 - 排行榜可以公開讀取；寫入必須登入，且既有紀錄只能由原 author UID 更新。
 - 王朝排行榜以 `dynastyId` 合併歷代皇帝資料，且只能由最初寫入的 Firebase UID 更新。
+- 戰鬥回執只能由同一個 Firebase UID 讀寫，王朝密鑰只保存 SHA-256 雜湊。
 - 公告草稿只對管理員可見。
 - `admins` 文件不能由前端建立或修改。

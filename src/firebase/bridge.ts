@@ -167,7 +167,7 @@ function saveSummary(game) {
     unified: Boolean(game.gameWon || game.unificationGameId),
     campaignRulesVersion: Number(game.campaignVersion) === 1 ? 1 : 0,
     regionalWarVersion: safeNumber(game.regionalWarVersion, 10),
-    gameVersion: cleanText(game.appVersion || game.version, 20, 'v1.7.3')
+    gameVersion: cleanText(game.appVersion || game.version, 20, 'v1.7.10')
   };
 }
 function publicSlot(data) {
@@ -515,6 +515,8 @@ function dynastyChallengeResult(record) {
 }
 function normalizeDynastyLeaderboard(input, uid) {
   const raw = JSON.parse(JSON.stringify(input || {}));
+  // 排行核對密鑰只用於比對 Firestore 私有回執，不可寫入公開排行榜。
+  delete raw.rankProof;
   const dynastyId = cleanText(raw.dynastyId, 120);
   const gameId = cleanText(raw.gameId, 120);
   if (!/^dynasty_[A-Za-z0-9_-]{3,112}$/.test(dynastyId) || !/^run_[A-Za-z0-9_-]{1,80}$/.test(gameId)) {
@@ -573,6 +575,97 @@ function normalizeDynastyLeaderboard(input, uid) {
   record.challengeResult = dynastyChallengeResult(record);
   return record;
 }
+
+const rankedAttemptWord = value => {
+  let hash = 2166136261;
+  for (const character of String(value)) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  return hash >>> 0;
+};
+async function rankedAttemptHash(value) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(value)));
+  return [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+const historicalRankError = message => Object.assign(new Error(message), { historical: true });
+async function syncRankedAttempts(dynastyId, secret, seed, receipts) {
+  const user = await currentUser();
+  const id = cleanText(dynastyId, 120);
+  const secretText = String(secret || '');
+  const seedText = String(seed || '');
+  if (!/^dynasty_[A-Za-z0-9_-]{3,112}$/.test(id) || !/^[a-f0-9]{64,128}$/.test(secretText) ||
+    !/^[a-f0-9]{64}$/.test(seedText) || !Array.isArray(receipts) || !receipts.length || receipts.length > 32) {
+    throw new Error('挑戰紀錄格式不正確。');
+  }
+  const verified = receipts.map((item, index) => {
+    const sequence = Number(item?.sequence);
+    const attempt = Number(item?.attempt);
+    const rollCount = Number(item?.rollCount);
+    const key = cleanText(item?.key, 180);
+    const deploymentHash = String(item?.deploymentHash || '');
+    if (!Number.isInteger(sequence) || sequence < 1 || sequence > 10_000_000 ||
+      !Number.isInteger(attempt) || attempt < 0 || attempt > 10_000_000 ||
+      !Number.isInteger(rollCount) || rollCount < 1 || rollCount > 64 || !key ||
+      !/^[a-f0-9]{1,8}$/.test(deploymentHash) ||
+      (index > 0 && sequence !== Number(receipts[index - 1]?.sequence) + 1)) {
+      throw new Error('挑戰序號不連續。');
+    }
+    const rolls = Array.from({ length: rollCount }, (_unused, draw) =>
+      rankedAttemptWord(`${seedText}|${key}|${attempt}|${draw}`) / 4294967296);
+    const digest = rankedAttemptWord(`${seedText}|${key}|${attempt}|${rolls.join(',')}|${deploymentHash}`).toString(16);
+    if (String(item?.digest || '') !== digest) throw new Error('挑戰抽選資料不符。');
+    return { sequence, digest };
+  });
+  const secretHash = await rankedAttemptHash(secretText);
+  const seedHash = await rankedAttemptHash(seedText);
+  const target = doc(db, 'rankedAttempts', id);
+  return runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(target);
+    const old = snapshot.exists() ? snapshot.data() : null;
+    if (old && (old.authorUid !== user.uid || old.secretHash !== secretHash || old.seedHash !== seedHash)) {
+      throw historicalRankError('這份進度使用不同的王朝挑戰識別。');
+    }
+    const baseline = Number(old?.sequence || 0);
+    const overlap = verified.find(item => item.sequence === baseline);
+    if (verified[0].sequence <= baseline && (!overlap || overlap.digest !== old.lastDigest)) {
+      throw historicalRankError('這份進度早於已記錄的挑戰。');
+    }
+    const firstNew = verified.find(item => item.sequence > baseline);
+    if (firstNew && firstNew.sequence !== baseline + 1) {
+      throw historicalRankError('挑戰紀錄出現缺口。');
+    }
+    if (!firstNew) return { ok: true, sequence: baseline, reused: true };
+    const last = verified[verified.length - 1];
+    transaction.set(target, {
+      authorUid: user.uid,
+      dynastyId: id,
+      secretHash,
+      seedHash,
+      sequence: last.sequence,
+      lastDigest: last.digest,
+      updatedAt: Date.now()
+    });
+    return { ok: true, sequence: last.sequence };
+  });
+}
+async function verifyDynastyRankProof(input, uid) {
+  const proof = input?.rankProof;
+  if (!proof) return;
+  if (proof.eligible === false || proof.version !== 2 || (Array.isArray(proof.pending) && proof.pending.length)) {
+    throw historicalRankError('此存檔的王朝挑戰紀錄尚未完成核對。');
+  }
+  const dynastyId = cleanText(input?.dynastyId, 120);
+  const snapshot = await getDoc(doc(db, 'rankedAttempts', dynastyId));
+  if (!snapshot.exists()) {
+    if (Number(proof.sequence || 0) === 0) return;
+    throw historicalRankError('缺少此王朝的原始挑戰紀錄。');
+  }
+  const record = snapshot.data();
+  const secretHash = await rankedAttemptHash(proof.secret || '');
+  const seedHash = await rankedAttemptHash(proof.seed || '');
+  if (record.authorUid !== uid || record.secretHash !== secretHash || record.seedHash !== seedHash ||
+    Number(record.sequence) !== Number(proof.sequence)) {
+    throw historicalRankError('此存檔與王朝挑戰紀錄不符。');
+  }
+}
 function mergeDynastyLeaderboard(old, incoming) {
   if (old.authorUid !== incoming.authorUid) throw new Error('這個王朝編號已由其他帳號使用');
   if (old.mode !== incoming.mode) throw new Error('同一王朝的遊戲模式不一致');
@@ -618,6 +711,7 @@ function mergeDynastyLeaderboard(old, incoming) {
 }
 async function submitDynastyLeaderboardScore(input) {
   const user = await currentUser();
+  await verifyDynastyRankProof(input, user.uid);
   const incoming = normalizeDynastyLeaderboard(input, user.uid);
   const target = doc(db, 'dynastyLeaderboards', incoming.dynastyId);
   let updated = false;
@@ -743,6 +837,7 @@ const api = {
   getDynastyLeaderboard,
   getDynastyLeaderboardAvatar,
   getExpeditionLeaderboard,
+  syncRankedAttempts,
   importExistingLeaderboardScores,
   logoutCloudSession: async () => {
     if (!auth) return { ok: true };

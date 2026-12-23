@@ -200,33 +200,33 @@
           };
       };
 
-      const usePlayerPreferences = scene => {
+      const usePlayerPreferences = (scene, audioPaused = false) => {
           const [preferences,setPreferences]=useState(readPlayerPreferences);
           const [systemDark,setSystemDark]=useState(()=>!!window.matchMedia?.('(prefers-color-scheme: dark)').matches);
           const [systemReduced,setSystemReduced]=useState(()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
           const engine=useRef(null);
-          const latest=useRef({preferences,scene});
+          const latest=useRef({preferences,scene,audioPaused});
           const reduceMotion=preferences.motion==='reduced'||systemReduced;
-          latest.current={preferences,scene};
+          latest.current={preferences,scene,audioPaused};
           const sync=()=>{
               const current=latest.current;
-              engine.current?.update(current.preferences,current.scene,!document.hidden);
+              engine.current?.update(current.preferences,current.scene,!document.hidden&&!current.audioPaused);
           };
           const ensureEngine=()=>{
               const Audio=window.Audio;
               if(!Audio)return null;
               engine.current=engine.current||createPalaceAudio(Audio);
               const current=latest.current;
-              engine.current.update(current.preferences,current.scene,!document.hidden);
+              engine.current.update(current.preferences,current.scene,!document.hidden&&!current.audioPaused);
               return engine.current;
           };
           const prepare=()=>{
               const current=latest.current;
-              if(current.preferences.muted||!current.preferences.effects||!current.preferences.effectsVolume)return;
+              if(current.audioPaused||current.preferences.muted||!current.preferences.effects||!current.preferences.effectsVolume)return;
               try{ensureEngine()?.prepare();}catch(error){ /* 預載失敗時略過音效，不阻擋操作。 */ }
           };
           const unlock=()=>{
-              if(latest.current.preferences.muted||document.hidden)return;
+              if(latest.current.preferences.muted||latest.current.audioPaused||document.hidden)return;
               try{
                   const audio=ensureEngine();
                   if(audio&&!audio.running)audio.resume().catch(()=>{});
@@ -240,8 +240,8 @@
           };
           useEffect(()=>{
               try{localStorage.setItem(PREFERENCES_KEY,JSON.stringify(preferences));}catch(error){}
-              if(preferences.muted||!preferences.effects||!preferences.effectsVolume)sync();else prepare();
-          },[preferences,scene]);
+              if(audioPaused||preferences.muted||!preferences.effects||!preferences.effectsVolume)sync();else prepare();
+          },[preferences,scene,audioPaused]);
           useEffect(()=>{
               const motion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
               const color=window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -285,9 +285,10 @@
               root.dataset.palaceTheme=preferences.theme==='system'?(systemDark?'dark':'paper'):preferences.theme;
               root.dataset.palaceLayout=preferences.layout;
               root.dataset.palaceMotion=reduceMotion?'reduced':'system';
+              root.dataset.palaceTextScale=String(preferences.textScale);
               root.style.setProperty('--palace-text-scale',String(preferences.textScale/100));
           },[preferences.theme,preferences.layout,preferences.textScale,reduceMotion,systemDark]);
-          return {preferences,change,reduceMotion,play:name=>engine.current?.play(name)};
+          return {preferences,change,reduceMotion,play:name=>{if(!latest.current.audioPaused)engine.current?.play(name);}};
       };
 
       const PreferenceSelect = ({label,value,options,onChange}) => (

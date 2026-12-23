@@ -1,6 +1,6 @@
-# 大清帝國 v1.7.3 SPA01 作業版
+# 大清帝國 v1.7.10 SPA01 作業版
 
-這是從原始《大清帝國》v1.7.3 獨立建立的作業專案。原始 repository 不會被此專案的提交、部署或 Firebase 設定修改。
+這是從原始《大清帝國》主線 v1.7.10 獨立同步的作業專案。原始 repository 不會被此專案的提交、部署或 Firebase 設定修改。
 
 ## 作業架構
 
@@ -15,7 +15,9 @@
 
 ## 保留的遊戲內容
 
-治國、年度結算、官員與科舉、後宮、皇室、區域戰爭、十國外交、國策、遠征司、城市景觀、皇家寶庫 v2、挑戰模式、人物立繪、音效、開局動畫、本機存檔、備份匯出／匯入、五槽雲端存檔、王朝排行榜及公告中心均保留。
+治國、年度結算、官員與科舉、後宮、皇室、區域戰爭、十國外交、國策、遠征司、城市景觀、皇家寶庫 v2、挑戰模式、戰鬥回執、人物立繪、音效、開局動畫、本機存檔、備份匯出／匯入、五槽雲端存檔、王朝排行榜及公告中心均保留。
+
+Cloudflare Pages、AdSense 與獎勵廣告沒有納入作業版；免費模式不會載入任何廣告 SDK。
 
 原本依賴 Google Apps Script、Google Drive、Google Sheets 與 Apps Script OAuth 的部分，已改由 Firebase Auth 與 Firestore 實作。
 
@@ -42,8 +44,8 @@ npm run dev
 
 ```bash
 npm run verify
-npx firebase-tools login
-npx firebase-tools deploy --only firestore,hosting
+npx -y firebase-tools@latest login
+npx -y firebase-tools@latest deploy --only firestore,hosting
 ```
 
 Firebase Hosting 已設定所有未知路徑回到 `index.html`，符合 SPA 作業要求。

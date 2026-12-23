@@ -98,6 +98,8 @@ Firebase Web App 設定會出現在瀏覽器打包結果中，並不是伺服器
 ```text
 users/{uid}/saves/{slot}   每位 Google 使用者自己的五槽存檔
 leaderboards/{recordId}    公開排行榜
+dynastyLeaderboards/{id}   王朝與遠征排行榜
+rankedAttempts/{id}        王朝戰鬥回執（僅擁有者可讀寫）
 announcements/{id}         公告
 admins/{uid}               公告管理員權限
 ```

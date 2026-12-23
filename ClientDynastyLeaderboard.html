@@ -72,7 +72,7 @@
               permanentAbility:Object.fromEntries(['civil','military','aptitude','fertility'].map(stat=>[stat,
                   Math.max(dynastyRankNumber(previousItems.permanentAbility?.[stat]),
                       dynastyRankNumber(state?.itemPermanentAbilityGains?.[stat]))]))};
-          return {version:DYNASTY_RANKING_VERSION,dynastyId,mode:state?.gameMode==='challenge'?'challenge':'standard',
+          return {version:DYNASTY_RANKING_VERSION,dynastyId,campaignRulesVersion:campaignRulesVersionOf(state),mode:state?.gameMode==='challenge'?'challenge':'standard',
               dynastyName:old.dynastyName||state?.dynastyName||`${(state?.emperorHistory||[])[0]?.eraName||state?.eraName||'大清'}王朝`,
               emperorNames:[...new Set([...(old.emperorNames||[]),...(state.emperorHistory||[]).map(item=>item.name).filter(Boolean),emperor.name])],
               emperorName:emperor.name,eraName:state?.eraName||'',gameId:emperor.gameId,

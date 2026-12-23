@@ -289,8 +289,8 @@
               energy:Number(normalized.energy)-quote.energy,army:Math.max(0,Number(normalized.army)-damage),
               stability:Math.max(0,Number(normalized.stability)+morale)};
           if(won&&quote.stage.kind==='ordinary')next=claimImperialItemReward(next,
-              `conquest:foreign:${countryId}:${quote.stage.number}`,rollImperialWarItem(),
-              `域外征服・${quote.country.name}第${quote.stage.number}關`,.20);
+              `conquest:foreign:${countryId}:${quote.stage.number}`,rollImperialWarItem({common:70,rare:30},()=>rolls[drawIndex++]??.5),
+              `域外征服・${quote.country.name}第${quote.stage.number}關`,.20,()=>rolls[drawIndex++]??.5);
           if(completed){
               next=claimImperialItemReward(next,`conquest:foreign:${countryId}:complete`,IMPERIAL_CONQUEST_REWARDS[countryId],
                   `完成征服・${quote.country.name}`);
@@ -401,10 +401,11 @@
               lastDeployment:{...expedition.lastDeployment,B:quote.deployment}},
               treasury:Number(normalized.treasury)-quote.cost+rewardSilver,energy:Number(normalized.energy)-quote.energy,
               army:Math.max(0,Number(normalized.army)-damage),stability:Math.max(0,Number(normalized.stability)+morale)};
+          rollIndex=Math.max(rollIndex,3);
           if(won&&quote.enemy.stage%10===0&&
               quote.enemy.stage>Number(normalized.imperialLegacyEndlessItemMilestoneFloor||0))next=claimImperialItemReward(next,
               `expedition:endless:milestone:${quote.enemy.stage}`,
-              drawInventoryItem('GENERAL',{common:0,rare:80,legendary:20}),`無盡遠征・第${quote.enemy.stage}關`);
+              drawInventoryItem('GENERAL',{common:0,rare:80,legendary:20},()=>randoms[rollIndex++]??.5),`無盡遠征・第${quote.enemy.stage}關`,1,()=>randoms[rollIndex++]??.5);
           next=consumeImperialBattleHorse(next,quote.horseHolderId,battleId);
           return {state:next,result:{outcome,won,damage,morale,quote,rewardSilver,merit,milestone,battleId}};
       };

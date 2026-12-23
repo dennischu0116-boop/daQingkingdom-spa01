@@ -22,9 +22,15 @@
             const cEvent=cSelected?.kind==='event'?expeditionCEventById(cSelected.eventId):null;
             const cOptions=cSelected?.kind==='supply'?[{label:'購買軍糧（銀-400、糧+30）',effect:{silver:-400,food:30}},{label:'搜集物資（糧+10、士氣-5）',effect:{food:10,morale:-5}}]:
                 cSelected?.kind==='rest'?[{label:'休整營地（糧-5、士氣+25）',effect:{food:-5,morale:25}}]:cEvent?.options||[];
-            const beginMode=mode=>{
+            const beginMode=async mode=>{
                 if(!state.unlocked||!EXPEDITION_MODE_READY[mode])return;
-                const nextState=mode==='B'?expeditionBEnsureEnemy(gameState,Math.random()):gameState;
+                let nextState=gameState;
+                if(mode==='B'&&!state.B.currentEnemy){
+                    const attempt=await prepareRankedAttempt(gameState,`B:enemy:${expeditionBStageNumber(gameState)}`,
+                        {stage:expeditionBStageNumber(gameState)},1);
+                    if(!attempt)return;
+                    nextState=applyAttemptProof(expeditionBEnsureEnemy(gameState,attempt.rolls[0]),attempt);
+                }
                 const prepared=expeditionPrepareDeployment(nextState,mode);
                 const deployment={...prepared.deployment};
                 if((mode==='A'||mode==='B')&&!deployment.troops)
@@ -40,12 +46,16 @@
                 if(expeditionSettlementRef.current)return;
                 const latest=cloudLatestRef.current.gameState;
                 if(latest.gameId!==gameState.gameId||latest.expedition?.A?.countries?.[country.id]?.cleared!==quote.stage.index){showMessage('遠征進度已變動，請重新確認。','error');return;}
+                const attempt=await prepareRankedAttempt(latest,`A:${country.id}:${quote.stage.index}`,
+                    {troops:activeDeployment.troops,commanderId:activeDeployment.commanderId,viceId:activeDeployment.viceId,
+                        strategistId:activeDeployment.strategistId,winRate:quote.winRate,cost:quote.cost},8);
+                if(!attempt)return;
                 expeditionSettlementRef.current=true;
                 const battleId=royalNewId('expedition_a');
-                const settlement=expeditionASettle(latest,country.id,activeDeployment,battleId,[Math.random(),Math.random()]);
+                const settlement=expeditionASettle(latest,country.id,activeDeployment,battleId,attempt.rolls);
                 if(!settlement.result){expeditionSettlementRef.current=false;showMessage('部署或資源已變動，請重新確認。','error');return;}
                 const result=settlement.result;
-                setGameState(settlement.state);
+                setGameState(applyAttemptProof(settlement.state,attempt));
                 const summary=result.won?result.completed?`征服${country.name}！該國成為藩屬國。`:`攻克${country.name}第${result.quote.stage.number}關，下一關已解鎖。`:
                     result.outcome.kind==='draw'?`${country.name}第${result.quote.stage.number}關相持，進度不變。`:`${country.name}第${result.quote.stage.number}關戰敗，進度不變。`;
                 addLog(`【域外征服】${summary}損兵${result.damage}千，戰功+${result.merit}。`);
@@ -65,12 +75,17 @@
                 if(expeditionSettlementRef.current)return;
                 const latest=cloudLatestRef.current.gameState;
                 if(latest.gameId!==gameState.gameId||latest.expedition?.B?.currentEnemy?.stage!==bQuote.enemy.stage){showMessage('敵軍資料已變動，請重新確認。','error');return;}
+                const attempt=await prepareRankedAttempt(latest,`B:battle:${bQuote.enemy.stage}`,
+                    {countryId:bQuote.enemy.countryId,troops:activeDeployment.troops,
+                        commanderId:activeDeployment.commanderId,viceId:activeDeployment.viceId,
+                        strategistId:activeDeployment.strategistId,winRate:bQuote.winRate,cost:bQuote.cost},8);
+                if(!attempt)return;
                 expeditionSettlementRef.current=true;
                 const battleId=royalNewId('expedition_b');
-                const settlement=expeditionBSettle(latest,activeDeployment,battleId,[Math.random(),Math.random(),Math.random()]);
+                const settlement=expeditionBSettle(latest,activeDeployment,battleId,attempt.rolls);
                 if(!settlement.result){expeditionSettlementRef.current=false;showMessage('部署或資源已變動，請重新確認。','error');return;}
                 const result=settlement.result;
-                setGameState(settlement.state);
+                setGameState(applyAttemptProof(settlement.state,attempt));
                 const summary=result.won?`突破無盡遠征第${result.quote.enemy.stage}關${result.milestone?'，領取里程碑獎勵':''}！`:
                     result.outcome.kind==='draw'?`第${result.quote.enemy.stage}關相持，敵軍保持不變。`:`第${result.quote.enemy.stage}關戰敗，敵軍保持不變。`;
                 addLog(`【無盡遠征】${summary}損兵${result.damage}千，戰功+${result.merit}。`);
@@ -90,11 +105,15 @@
                 if(expeditionDeployment.troops<=0||expeditionCWarChest<min||expeditionCWarChest>gameState.treasury){showMessage(`請投入兵力及至少 ${min} 兩軍費。`,'error');return;}
                 if(!await requestGameConfirm(`本次將預留 ${expeditionDeployment.troops} 千兵力及 ${expeditionCWarChest} 兩軍費。戰役期間武將鎖定；剩餘資源結束時返還。`,{title:'確認遠征軍部署',danger:false,confirmLabel:'率軍出征'}))return;
                 if(expeditionSettlementRef.current)return;
-                expeditionSettlementRef.current=true;
                 const latest=cloudLatestRef.current.gameState;
+                const attempt=await prepareRankedAttempt(latest,`C:map:${latest.dynastyYear}:${expeditionCSize}`,
+                    {size:expeditionCSize,troops:expeditionDeployment.troops,warChest:expeditionCWarChest},1);
+                if(!attempt)return;
+                expeditionSettlementRef.current=true;
                 const started=expeditionCStart(latest,expeditionCSize,expeditionDeployment,expeditionCWarChest,
-                    Math.floor(Math.random()*4294967296),royalNewId('expedition_c'));
-                if(started.result){setGameState(started.state);addLog(`【隨機戰役】出征${expeditionCSize==='small'?'小型':expeditionCSize==='medium'?'中型':'大型'}戰役，預留軍力${expeditionDeployment.troops}千、軍費${expeditionCWarChest}兩。`);}
+                    Math.floor(attempt.rolls[0]*4294967296),
+                    `expedition_c_${attempt.proof.sequence}_${rankedHash(attempt.proof.seed).toString(16)}`);
+                if(started.result){setGameState(applyAttemptProof(started.state,attempt));addLog(`【隨機戰役】出征${expeditionCSize==='small'?'小型':expeditionCSize==='medium'?'中型':'大型'}戰役，預留軍力${expeditionDeployment.troops}千、軍費${expeditionCWarChest}兩。`);}
                 else showMessage('兵力、軍費、官員或年度行軍額度已變動，請重新確認。','error');
                 setTimeout(()=>{expeditionSettlementRef.current=false;},300);
             };
@@ -108,12 +127,15 @@
                 }else showMessage('軍費或行軍額度不足，無法執行此選項。','error');
                 setTimeout(()=>{expeditionSettlementRef.current=false;},300);
             };
-            const attackC=()=>{
+            const attackC=async()=>{
                 if(expeditionSettlementRef.current||!cQuote?.canFight)return;
+                const attempt=await prepareRankedAttempt(gameState,`C:battle:${cActive?.id}:${cSelected.id}:${cActive?.spentMarches}`,
+                    {troops:cActive?.troops,warChest:cActive?.warChest,food:cActive?.food,morale:cActive?.morale,winRate:cQuote.winRate},8);
+                if(!attempt)return;
                 expeditionSettlementRef.current=true;
-                const settlement=expeditionCBattle(gameState,cSelected.id,royalNewId('c_battle'),[Math.random(),Math.random()]);
+                const settlement=expeditionCBattle(gameState,cSelected.id,royalNewId('c_battle'),attempt.rolls);
                 if(!settlement.result){expeditionSettlementRef.current=false;showMessage('軍費、糧草或行軍額度不足，無法交戰。','error');return;}
-                setGameState(settlement.state);setExpeditionCSelectedNodeId(null);
+                setGameState(applyAttemptProof(settlement.state,attempt));setExpeditionCSelectedNodeId(null);
                 const result=settlement.result,summary=result.finished?
                     `戰役結束：${result.finished.status}，返還軍力${result.finished.returnedTroops}千、軍費${result.finished.returnedSilver}兩，結算戰功${result.finished.merit}。`:
                     result.outcome.kind==='win'?`攻克${result.node.kind==='boss'?'最終首領':'遠征節點'}，可繼續行軍。`:'此節點尚未突破，可再次挑戰或撤軍。';
@@ -163,7 +185,7 @@
                 {expeditionDeployment.strategy==='custom'&&activeDeployment.troops>expeditionRecommendedTroops(gameState,mode,expeditionCountryId,expeditionDeployment).troops&&
                     <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs">目前投入超過最高勝率所需兵力，可能增加軍費與傷亡。</p>}
             </div>;
-            return <div className="h-full overflow-y-auto bg-stone-100"><ResourceBar/><div className="mx-auto max-w-5xl p-3 sm:p-6">
+            return <div onClickCapture={blockRankedInput} onChangeCapture={blockRankedInput} className="h-full overflow-y-auto bg-stone-100"><ResourceBar/><div className="mx-auto max-w-5xl p-3 sm:p-6">
                 <button onClick={()=>expeditionViewMode==='home'?setCurrentView('THRONE'):setExpeditionViewMode('home')} className="screen-page-return mb-4 font-bold">← {expeditionViewMode==='home'?'返回朝堂':'返回遠征司'}</button>
                 <h2 className="text-center font-serif text-2xl font-bold text-red-950">兵部・遠征司{expeditionViewMode==='A'?'・域外征服':''}</h2>
                 {expeditionViewMode==='home'?<>

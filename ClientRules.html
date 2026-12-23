@@ -931,7 +931,7 @@
       const normalizeLoadedGame = (raw) => {
           if (!raw || typeof raw !== 'object' || !raw.gameState || typeof raw.gameState !== 'object') return null;
           // 未知的未來資料版本必須保留原檔；不能將其當舊檔覆寫。
-          if (expeditionHasUnsupportedVersion(raw.gameState)) return null;
+          if (expeditionHasUnsupportedVersion(raw.gameState)||Number(raw.gameState.rankProof?.version)>2) return null;
           const saved = sanitizeAppointments(normalizeTerritoryState(
               migrateLegacyConsortNames(ensureMinisterAges(cleanGameStateForSave(raw.gameState)))));
           const missingGameId=!saved.gameId;
@@ -983,6 +983,25 @@
               const nextCourse=ACADEMY_COURSES[record?.nextCourse]?record.nextCourse:course;
               return [id,{...record,course,nextCourse}];
           }));
+          // v1.7.9：一次性邊境掠奪統一轉為持續危機。舊案讀檔時不補扣初始損失，從下次年結開始生效。
+          const legacyBorderRaids=(Array.isArray(saved.pendingAnnualAffairs)?saved.pendingAnnualAffairs:[]).filter(item=>item?.kind==='border_raid');
+          const currentBorderYear=Math.max(1,Number(saved.dynastyYear)||Number(saved.year)||1);
+          const existingBorderCrises=normalizeActiveBorderCrises(saved.activeBorderCrises),crisisEnemyIds=new Set(existingBorderCrises.map(item=>item.enemyId));
+          const legacyTypeMap={R01:'B01',R02:'B02',R03:'B03',R04:'B01',R05:'B03'};
+          const diplomacyForMigration=normalizeEnemyDiplomacy(saved.enemyDiplomacy);
+          const migratedBorderCrises=legacyBorderRaids.flatMap(item=>{
+              const enemyId=FOREIGN_LEGACY_DIPLOMACY_IDS[item.enemyId]||(item.enemyId==='dai_viet'?'foreign_dai_viet':item.enemyId);
+              if(!enemyById(enemyId)||crisisEnemyIds.has(enemyId))return [];
+              crisisEnemyIds.add(enemyId);
+              const type=legacyTypeMap[item.type]||'B01',startYear=Math.max(1,Number(item.year)||currentBorderYear);
+              return [{id:`border_crisis_migrated_${startYear}_${enemyId}_${type}`,type,enemyId,startYear,
+                  severityMultiplier:(diplomacyForMigration[enemyId]?.relation??50)<10?1.4:1,
+                  affectedPopulationWan:roundPopulation((Number(saved.population)||INITIAL_STATE.population)*.01),progress:0,
+                  lastSettledYear:currentBorderYear,totalSpent:0}];
+          });
+          saved.activeBorderCrises=[...existingBorderCrises,...migratedBorderCrises];
+          saved.pendingAnnualAffairs=(Array.isArray(saved.pendingAnnualAffairs)?saved.pendingAnnualAffairs:[]).filter(item=>item?.kind!=='border_raid');
+          saved.rankProof=rankedNormalizeProof(saved);
           return {
               gameState: normalizeTechnologyState(normalizeCourtSystemState(normalizeExpeditionState(normalizeChallengeState(normalizeCampaignState(normalizeEmperorAvatarState(normalizeRoyalState({
                   ...INITIAL_STATE, ...saved,
@@ -1053,15 +1072,11 @@
                   enemyDiplomacy:normalizeEnemyDiplomacy(saved.enemyDiplomacy),
                   royalMarriages:Array.isArray(saved.royalMarriages)?saved.royalMarriages:[],
                   pendingAnnualAffairs:(Array.isArray(saved.pendingAnnualAffairs)?saved.pendingAnnualAffairs:[]).filter(item=>
-                      item&&typeof item.id==='string'&&['tribute','border_raid'].includes(item.kind)).map(item=>({
+                      item&&typeof item.id==='string'&&item.kind==='tribute').map(item=>({
                           id:item.id,kind:item.kind,year:Math.max(1,Number(item.year)||Number(saved.dynastyYear)||1),
                           enemyId:FOREIGN_LEGACY_DIPLOMACY_IDS[item.enemyId]||
                               (item.enemyId==='dai_viet'?'foreign_dai_viet':item.enemyId),
-                          enemyName:String(item.enemyName||enemyById(item.enemyId)?.name||'藩邦'),
-                          ...(item.kind==='border_raid'?{type:BORDER_RAID_MAP[item.type]?item.type:'R01',provinceId:item.provinceId||null,
-                              provinceName:String(item.provinceName||''),
-                              losses:Object.fromEntries(['silver','stability','population','development','army'].map(key=>
-                                  [key,Math.max(0,Math.min(1000000,Number(item.losses?.[key])||0))]))}:{})
+                          enemyName:String(item.enemyName||enemyById(item.enemyId)?.name||'藩邦')
                       })).slice(0,3),
                   pendingShopNotice:normalizePendingShopNotice(saved.pendingShopNotice),
                   activeBorderCrises:normalizeActiveBorderCrises(saved.activeBorderCrises),
@@ -1118,7 +1133,8 @@
               if (!text) return null;
               const raw=JSON.parse(text), saved=normalizeLoadedGame(raw);
               if (!saved) return null;
-              return {...saved, cloudBinding:Object.prototype.hasOwnProperty.call(raw,'cloudBinding')?raw.cloudBinding:readCloudBinding()};
+              return {...saved,savedAt:Number.isFinite(Number(raw.savedAt))&&Number(raw.savedAt)>0?Number(raw.savedAt):null,
+                  cloudBinding:Object.prototype.hasOwnProperty.call(raw,'cloudBinding')?raw.cloudBinding:readCloudBinding()};
           } catch (error) {
               console.warn('無法讀取自動存檔：', error);
               return null;

@@ -33,18 +33,28 @@ if (generated.includes('cdn.tailwindcss.com') || generated.includes('unpkg.com/r
   throw new Error('Runtime CDN dependency leaked into generated React source');
 }
 for (const fragment of ['ClientPolicies.html', 'ClientForeignNations.html', 'ClientExpedition.html',
-  'ClientExpeditionC.html', 'ClientDynastyLeaderboard.html', 'ClientCityImages.html', 'AppExpedition.html']) {
+  'ClientExpeditionC.html', 'ClientDynastyLeaderboard.html', 'ClientCityImages.html',
+  'AppExpedition.html']) {
   if (!generated.includes(`===== ${fragment} =====`)) throw new Error(`Generated React source missing ${fragment}`);
 }
-if (!generated.includes('const APP_VERSION = "v1.7.3"')) throw new Error('SPA is not built from game version v1.7.3');
+if (!generated.includes('const APP_VERSION = "v1.7.10"')) throw new Error('SPA is not built from game version v1.7.10');
 if (!generated.includes("cloudConfig.provider==='firebase'&&globalThis.qingFirebase?.loginWithGoogle")) {
-  throw new Error('Firebase Google login is not wired into the v1.7.3 cloud panel');
+  throw new Error('Firebase Google login is not wired into the v1.7.10 cloud panel');
+}
+for (const paidMarker of ['googlesyndication.com', 'doubleclick.net', 'adsbygoogle', 'ca-pub-']) {
+  if (generated.includes(paidMarker)) throw new Error(`Paid advertising code leaked into free SPA: ${paidMarker}`);
 }
 for (const method of ['submitDynastyLeaderboardScore', 'getDynastyLeaderboard',
-  'getDynastyLeaderboardAvatar', 'getExpeditionLeaderboard']) {
+  'getDynastyLeaderboardAvatar', 'getExpeditionLeaderboard', 'syncRankedAttempts']) {
   if (!firebaseBridge.includes(method)) throw new Error(`Firebase bridge missing ${method}`);
 }
 if (!firestoreRules.includes('match /dynastyLeaderboards/{dynastyId}')) {
   throw new Error('Firestore rules are missing dynasty leaderboard permissions');
+}
+if (!firestoreRules.includes('match /rankedAttempts/{dynastyId}')) {
+  throw new Error('Firestore rules are missing ranked battle receipt permissions');
+}
+if (!firestoreRules.includes("'sequence', 'lastDigest', 'updatedAt'")) {
+  throw new Error('Ranked battle receipt rules are missing the fixed field allowlist');
 }
 console.log('Verified TypeScript SPA, Firebase files, and static assets.');

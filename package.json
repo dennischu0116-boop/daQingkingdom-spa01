@@ -1,7 +1,7 @@
 {
   "name": "dachikingdom-spa01",
   "private": true,
-  "version": "1.7.3",
+  "version": "1.7.10",
   "type": "module",
   "scripts": {
     "generate": "node scripts/generate-game.mjs",

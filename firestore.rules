@@ -80,6 +80,49 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /rankedAttempts/{dynastyId} {
+      allow read: if signedIn() && resource.data.authorUid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'authorUid', 'dynastyId', 'secretHash', 'seedHash',
+          'sequence', 'lastDigest', 'updatedAt'
+        ])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorUid is string
+        && request.resource.data.dynastyId == dynastyId
+        && request.resource.data.dynastyId is string
+        && request.resource.data.dynastyId.size() <= 120
+        && request.resource.data.secretHash is string
+        && request.resource.data.secretHash.size() == 64
+        && request.resource.data.seedHash is string
+        && request.resource.data.seedHash.size() == 64
+        && request.resource.data.sequence is int
+        && request.resource.data.sequence >= 1
+        && request.resource.data.sequence <= 10000000
+        && request.resource.data.lastDigest is string
+        && request.resource.data.lastDigest.size() >= 1
+        && request.resource.data.lastDigest.size() <= 8
+        && request.resource.data.updatedAt is int;
+      allow update: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'authorUid', 'dynastyId', 'secretHash', 'seedHash',
+          'sequence', 'lastDigest', 'updatedAt'
+        ])
+        && resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorUid == resource.data.authorUid
+        && request.resource.data.dynastyId == resource.data.dynastyId
+        && request.resource.data.secretHash == resource.data.secretHash
+        && request.resource.data.seedHash == resource.data.seedHash
+        && request.resource.data.sequence is int
+        && request.resource.data.sequence >= resource.data.sequence
+        && request.resource.data.sequence <= resource.data.sequence + 32
+        && request.resource.data.lastDigest is string
+        && request.resource.data.lastDigest.size() >= 1
+        && request.resource.data.lastDigest.size() <= 8
+        && request.resource.data.updatedAt is int;
+      allow delete: if isAdmin();
+    }
+
     match /announcements/{announcementId} {
       allow read: if isAdmin() || resource.data.status == 'published';
       allow create, update, delete: if isAdmin();
