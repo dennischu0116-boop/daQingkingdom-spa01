@@ -81,7 +81,9 @@ service cloud.firestore {
     }
 
     match /rankedAttempts/{dynastyId} {
-      allow read: if signedIn() && resource.data.authorUid == request.auth.uid;
+      // 首次挑戰尚無文件；允許登入者確認「不存在」，既有文件仍只限原作者讀取。
+      allow get: if signedIn() && (resource == null || resource.data.authorUid == request.auth.uid);
+      allow list: if false;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'authorUid', 'dynastyId', 'secretHash', 'seedHash',
