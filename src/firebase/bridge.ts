@@ -153,7 +153,19 @@ function requirePayload(payload) {
 function dynastyId(game) {
   return String(game.dynastyId || `dynasty_${game.gameId}`);
 }
-function saveSummary(game) {
+function saveSummary(game, payload = null) {
+  const progress = payload?.progressSummary && typeof payload.progressSummary === 'object' ? payload.progressSummary : {};
+  // 舊版存檔沒有進度摘要；從完整存檔補出清單所需資料，不改寫原存檔。
+  const campaign = Number(game.campaignVersion) === 1;
+  const domesticTotal = campaign ? 25 : 10;
+  const domesticCleared = campaign
+    ? (Object.values(game.campaignProgress || {}) as any[]).reduce((sum, entry) => sum +
+      (Array.isArray(entry?.cleared) ? entry.cleared.length : 0), 0)
+    : new Set(Array.isArray(game.conqueredEnemies) ? game.conqueredEnemies : []).size;
+  const expeditionCountries = (Object.values(game.expedition?.A?.countries || {}) as any[])
+    .filter(entry => entry?.completionClaimed).length;
+  const value = (field, fallback, max = Number.MAX_SAFE_INTEGER) =>
+    safeNumber(progress[field] ?? fallback, max);
   return {
     eraName: cleanText(game.eraName, 40),
     year: safeNumber(game.year, 100000),
@@ -161,6 +173,15 @@ function saveSummary(game) {
     dynastyId: dynastyId(game),
     emperorName: cleanText(game.playerName, 80),
     treasury: safeNumber(game.treasury, 1e15),
+    contentSavedAt: safeNumber(payload?.savedAt),
+    dynastyYear: Math.max(1, value('dynastyYear', game.dynastyYear || game.year, 1_000_000)),
+    army: value('army', game.army, 1_000_000_000),
+    provinceCount: value('provinceCount', Array.isArray(game.provinces) ? game.provinces.length : 0, 1000),
+    domesticCleared: value('domesticCleared', domesticCleared, domesticTotal),
+    domesticTotal: value('domesticTotal', domesticTotal, 25),
+    expeditionCountries: value('expeditionCountries', expeditionCountries, 10),
+    expeditionCountryTotal: value('expeditionCountryTotal', 10, 10),
+    endlessHighest: value('endlessHighest', game.expedition?.B?.highestCleared),
     ministerCount: Array.isArray(game.ministers) ? game.ministers.length : 0,
     consortCount: Array.isArray(game.consorts) ? game.consorts.length : 0,
     descendantCount: Array.isArray(game.childrenList) ? game.childrenList.length : 0,
@@ -170,15 +191,22 @@ function saveSummary(game) {
     gameVersion: cleanText(game.appVersion || game.version, 20, 'v1.7.10')
   };
 }
-function publicSlot(data) {
+function publicSlot(data, decodedPayload = null) {
   const { payload, payloadCompressed, payloadEncoding, ownerUid, ...slot } = data;
-  return slot;
+  return decodedPayload && (slot.contentSavedAt == null || slot.domesticTotal == null)
+    ? { ...saveSummary(decodedPayload.gameState, decodedPayload), ...slot } : slot;
 }
 
 async function listCloudSaves() {
   const user = await currentUser({ googleRequired: true });
   const snapshot = await getDocs(collection(db, 'users', user.uid, 'saves'));
-  const slots = snapshot.docs.map(item => publicSlot(item.data())).sort((a, b) => a.slot - b.slot);
+  const slots = await Promise.all(snapshot.docs.map(async item => {
+    const data = item.data();
+    if (data.contentSavedAt != null && data.domesticTotal != null) return publicSlot(data);
+    try { return publicSlot(data, await decodePayload(data)); }
+    catch { return publicSlot(data); }
+  }));
+  slots.sort((a, b) => a.slot - b.slot);
   return { ok: true, user: userResult(user), slots, serverNow: Date.now() };
 }
 async function loadCloudSave(_token, slot, expectedRevision, expectedIdentity) {
@@ -191,12 +219,13 @@ async function loadCloudSave(_token, slot, expectedRevision, expectedIdentity) {
       (expectedIdentity && expectedIdentity !== data.slotIdentity)) {
     return { ok: false, conflict: true, error: '存檔已變更，請核對清單後再讀取。' };
   }
-  return { ok: true, userId: user.uid, ...publicSlot(data), payload: await decodePayload(data), serverNow: Date.now() };
+  const payload = await decodePayload(data);
+  return { ok: true, userId: user.uid, ...publicSlot(data, payload), payload, serverNow: Date.now() };
 }
 async function saveCloudGame(_token, slot, name, payload, expectedRevision, expectedGameId, expectedIdentity, creationId, replaceExisting) {
   const user = await currentUser({ googleRequired: true });
   const game = requirePayload(payload);
-  const summary = saveSummary(game);
+  const summary = saveSummary(game, payload);
   const label = cleanText(name, 60, `${summary.eraName || '王朝'}存檔`);
   const expected = Number(expectedRevision);
   if (!Number.isInteger(expected) || expected < 0) throw new Error('存檔版本無效');

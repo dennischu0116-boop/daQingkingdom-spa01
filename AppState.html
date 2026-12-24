@@ -804,6 +804,7 @@
             version: 2,
             savedAt: Date.now(),
             gameState: cleanGameStateForSave(normalizeRoyalState(gameState)),
+            progressSummary: saveProgressSummary(gameState),
             logs,
             betaPortraitAssignments
         });
@@ -1261,7 +1262,7 @@
             cloudWritingRef.current=true;cloudListGenerationRef.current+=1;
             setCloudSyncPhase('syncing');
             setCloudStatus(`同步槽位 ${context.slot}…`);
-            const payload={version:2,savedAt:Date.now(),gameState:cleanGameStateForSave(normalizeRoyalState(latest.gameState)),logs:latest.logs,betaPortraitAssignments:latest.betaPortraitAssignments||{}};
+            const payload={version:2,savedAt:Date.now(),gameState:cleanGameStateForSave(normalizeRoyalState(latest.gameState)),progressSummary:saveProgressSummary(latest.gameState),logs:latest.logs,betaPortraitAssignments:latest.betaPortraitAssignments||{}};
             try{
                 const saved=await qingCloudGas('saveCloudGame',context.token,context.slot,context.name,payload,context.revision,binding.gameId,binding.slotIdentity||'');
                 cloudContextRef.current={...context,revision:saved.revision,name:saved.name};
