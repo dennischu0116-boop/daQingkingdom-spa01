@@ -2,6 +2,7 @@
       const OPENING_CINEMATIC_POSTER=`${OPENING_CINEMATIC_BASE}opening-poster.webp`;
       const OPENING_CINEMATIC_FRAMES=['landscape','forbidden-city','coronation','edict-background','title-background'].map(name=>`${OPENING_CINEMATIC_BASE}${name}.webp`);
       const OPENING_CINEMATIC_SEAL=`${OPENING_CINEMATIC_BASE}jade-seal.webp`;
+      const OPENING_CINEMATIC_THEME='/assets/audio/opening-theme.mp3';
       const OPENING_CINEMATIC_LINES=['萬里河山，千秋社稷。','奉天承運，新帝即位。','文治武功，盛衰興亡。','自此，天下由你執掌。'];
       const OPENING_CINEMATIC_PARTICLES=[[12,68],[19,29],[27,54],[34,18],[42,76],[51,37],[58,62],[66,24],[73,71],[81,42],[88,19],[93,58]];
       const openingCinematicSceneAt=time=>time<3?0:time<6?1:time<9?2:time<11?3:4;
@@ -16,16 +17,41 @@
           return ()=>{active=false;clearTimers();};
       };
 
-      const OpeningCinematic=({onComplete,reduceMotion=false,replay=false})=>{
+      const OpeningCinematic=({onComplete,reduceMotion=false,replay=false,preferences})=>{
           const completedRef=useRef(false);
+          const audioRef=useRef(null);
           const [scene,setScene]=useState(0),[failedFrames,setFailedFrames]=useState({}),[sealFailed,setSealFailed]=useState(false),[forcePlay,setForcePlay]=useState(false);
           const frameFailed=!!failedFrames[scene];
           const staticForMotion=openingCinematicMotionBlocked(reduceMotion,replay||forcePlay);
           const finish=()=>{
               if(completedRef.current)return;
               completedRef.current=true;
+              audioRef.current?.pause();
               onComplete();
           };
+          useEffect(()=>{
+              if(staticForMotion)return;
+              const audio=new Audio(OPENING_CINEMATIC_THEME);
+              audio.preload='auto';
+              audio.volume=preferences.muted||!preferences.music?0:preferences.musicVolume/100;
+              audioRef.current=audio;
+              const syncVisibility=()=>{
+                  if(document.hidden||!audio.volume)audio.pause();
+                  else audio.play().catch(()=>{ /* 瀏覽器禁止自動播放時保持靜音。 */ });
+              };
+              syncVisibility();
+              document.addEventListener('visibilitychange',syncVisibility);
+              return ()=>{
+                  document.removeEventListener('visibilitychange',syncVisibility);
+                  audio.pause();
+                  audioRef.current=null;
+              };
+          },[staticForMotion]);
+          useEffect(()=>{
+              if(!audioRef.current)return;
+              audioRef.current.volume=preferences.muted||!preferences.music?0:preferences.musicVolume/100;
+              if(!audioRef.current.volume)audioRef.current.pause();
+          },[preferences.muted,preferences.music,preferences.musicVolume]);
           useEffect(()=>{
               if(staticForMotion)return;
               const detach=attachOpeningStoryboard({onScene:setScene,onEnd:finish});

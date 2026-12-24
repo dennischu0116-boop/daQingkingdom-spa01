@@ -901,7 +901,7 @@
       {appBooting&&<AppLoadingScreen message={appBootStatus}/>}
       {blockingLoadMessage&&<AppLoadingScreen message={blockingLoadMessage}/>}
       {(!isGameStarted||pendingCloudNewGameSlot) && <StartScreen onStart={handleStartGame} onSettings={()=>setShowSystemSettings(true)} onHelp={()=>{setManualTab('PALACE');setShowGameManual(true);}} onUpdates={()=>setShowReleaseNotes(true)} onAnnouncements={openAnnouncementCenter} announcementCount={announcementUnreadCount} onCloud={()=>setShowCloudPanel(true)} cloudStatus={cloudUser?'管理雲端存檔':'Google 登入／雲端存檔'} pendingCloudSlot={pendingCloudNewGameSlot} replacingCloudSlot={!!pendingCloudReplace} onCancelCloud={cancelCloudNewGame} cloudBusy={!!cloudOperation} cloudDraft={pendingCloudReplace?null:cloudDraftRef.current} cloudOperation={cloudOperation} audioMuted={preferences.muted} onToggleAudio={togglePalaceAudio} />}
-      {isGameStarted&&!appBooting&&!blockingLoadMessage&&!pendingCloudNewGameSlot&&!cloudSessionChecking&&(gameState.openingCinematicPending||replayOpeningCinematic)&&<OpeningCinematic onComplete={completeOpeningCinematic} reduceMotion={reduceMotion} replay={replayOpeningCinematic}/>}
+      {isGameStarted&&!appBooting&&!blockingLoadMessage&&!pendingCloudNewGameSlot&&!cloudSessionChecking&&(gameState.openingCinematicPending||replayOpeningCinematic)&&<OpeningCinematic onComplete={completeOpeningCinematic} reduceMotion={reduceMotion} replay={replayOpeningCinematic} preferences={preferences}/>}
       {activeTutorial && <TutorialModal />}
       {isTransitioning && <TransitionScreen />}
       {consortVisitTransition && <ConsortVisitTransition />}
