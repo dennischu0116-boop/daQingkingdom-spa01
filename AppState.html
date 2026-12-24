@@ -37,14 +37,22 @@
         const [blockingLoadMessage,setBlockingLoadMessage]=useState('');
         const [rankReceiptRetry,setRankReceiptRetry]=useState(0);
         const [replayOpeningCinematic,setReplayOpeningCinematic]=useState(false);
-        const scene=!isGameStarted||pendingCloudNewGameSlot||gameState.openingCinematicPending||replayOpeningCinematic?'title':['WAR','DEFEND','EXPEDITION'].includes(currentView)?'war':'court';
+        const openingCinematicActive=isGameStarted&&!pendingCloudNewGameSlot&&(gameState.openingCinematicPending||replayOpeningCinematic);
+        const scene=!isGameStarted||pendingCloudNewGameSlot?'title':['WAR','DEFEND','EXPEDITION'].includes(currentView)?'war':'court';
         const [rewardAudioPaused, setRewardAudioPaused] = useState(false);
-        const {preferences,change:changePreferences,reduceMotion,play:playPalaceCue}=usePlayerPreferences(scene,rewardAudioPaused);
+        const {preferences,change:changePreferences,reduceMotion,play:playPalaceCue}=usePlayerPreferences(scene,rewardAudioPaused||openingCinematicActive);
+        const openingCompletionCueRef=useRef(false);
         const completeOpeningCinematic=()=>{
+            openingCompletionCueRef.current=true;
             setReplayOpeningCinematic(false);
             setGameState(previous=>previous.openingCinematicPending?{...previous,openingCinematicPending:false}:previous);
-            playPalaceCue('enthrone');
         };
+        useEffect(()=>{
+            if(!openingCinematicActive&&openingCompletionCueRef.current){
+                openingCompletionCueRef.current=false;
+                playPalaceCue('enthrone');
+            }
+        },[openingCinematicActive]);
         const togglePalaceAudio=()=>changePreferences({muted:!preferences.muted});
         const playEventOutcome=success=>{
             const cue=eventOutcomeCue(success);
